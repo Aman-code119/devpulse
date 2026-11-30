@@ -1,0 +1,103 @@
+package com.aman.devpulse.config;
+
+import com.aman.devpulse.JWT.JwtAuthenticationFilter;
+import org.modelmapper.ModelMapper;
+import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+    @Autowired
+    @Qualifier("handlerExceptionResolver")
+    private HandlerExceptionResolver handlerExceptionResolver;
+
+    @Bean
+    public ModelMapper modelMapper() {
+        return new ModelMapper();
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder()
+{
+    return  new BCryptPasswordEncoder();
+}
+
+     @Bean
+     public WebClient webClient()
+{
+    return WebClient.builder().build();
+}
+
+      @Bean
+      public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception
+      {
+         return config.getAuthenticationManager();
+      }
+
+    @Bean
+    public Jackson2JsonMessageConverter messageConverter()
+    {
+        return new
+                Jackson2JsonMessageConverter();
+    }
+
+      @Autowired
+      private JwtAuthenticationFilter jwtAuthenticationFilter;
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http
+                .csrf(csrf -> csrf.disable()) // Postman se POST requests allow karne ke liye
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/CreateUser/newUser").permitAll()
+                        .requestMatchers("/CreateUser/login").permitAll()
+                        .requestMatchers("/error").permitAll() // all 401 error ko solve krna ka liya
+                        .requestMatchers(("/email/**")).permitAll()
+                        .requestMatchers("/rabbit/**").permitAll()
+                        .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers("/checklog/refresh-token").permitAll()
+                        .requestMatchers("/checklog/simple-mail").permitAll()
+                        .requestMatchers("/actuator/**").permitAll()
+
+                        .requestMatchers("/CreateUser/user/logout").hasAuthority("ROLE_USER")
+                        .requestMatchers("/checklog/admin/**").hasAuthority("ROLE_ADMIN")
+                        .requestMatchers("/checklog/user/**").hasAuthority("ROLE_USER")
+                        .requestMatchers("/RequestForApi/user/**").hasAuthority("ROLE_USER")
+                        .anyRequest().authenticated()
+                )
+                .exceptionHandling(exception -> exception
+
+                        .authenticationEntryPoint((request, response, ex) ->
+                                handlerExceptionResolver.resolveException(
+                                        request, response, null, ex
+                                )
+                        )
+
+                        .accessDeniedHandler((request, response, ex) ->
+                                handlerExceptionResolver.resolveException(
+                                        request, response, null, ex
+                                )
+                        )
+                )
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .httpBasic(basic -> { basic.disable();
+                });// Postman mein Basic Auth support ke liye
+
+        return http.build();
+    }
+
+}

@@ -1,0 +1,61 @@
+services:
+
+  devpulse-postgres:
+    image: postgres:15-alpine
+    container_name: devpulse-postgres
+
+    environment:
+      POSTGRES_DB: devpulse
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: aman
+
+    ports:
+      - "5432:5432"
+
+  devpulse-redis:
+    image: redis:7-alpine
+
+    container_name: devpulse-redis
+
+    ports:
+      - "6379:6379"
+
+  devpulse-rabbitmq:
+    image: rabbitmq:management
+
+    container_name: devpulse-rabbitmq
+
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+  devpulse-prometheus:
+    image: prom/prometheus
+
+    container_name: devpulse-prometheus
+
+    ports:
+      - "9090:9090"
+
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+
+  devpulse-grafana:
+    image: grafana/grafana
+
+    container_name: devpulse-grafana
+
+    ports:
+      - "3000:3000"
+
+  devpulse-app:
+    build: .
+
+    container_name: devpulse-app
+
+    ports:
+      - "8081:8081"
+
+    depends_on:
+      - devpulse-postgres
+      - devpulse-redis
+      - devpulse-rabbitmq

@@ -1,0 +1,488 @@
+package com.aman.devpulse.Service;
+
+import com.aman.devpulse.CustomException.ApiIdNotFoundException;
+import com.aman.devpulse.CustomException.UserNotFoundException;
+import com.aman.devpulse.DTO.*;
+import com.aman.devpulse.ENUM.AlertStatus;
+import com.aman.devpulse.ENUM.ApiStatus;
+import com.aman.devpulse.ENUM.Role;
+import com.aman.devpulse.ENUM.UserStatus;
+import com.aman.devpulse.Entity.Alert;
+import com.aman.devpulse.Entity.MonitoringApi;
+import com.aman.devpulse.Entity.MonitoringLog;
+import com.aman.devpulse.Entity.User;
+import com.aman.devpulse.Repository.AlertRepository;
+import com.aman.devpulse.Repository.MonitoringApiRepository;
+import com.aman.devpulse.Repository.MonitoringLogRepository;
+import com.aman.devpulse.Repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.reactive.function.client.WebClient;
+import com.aman.devpulse.CustomException.AccessDeniedException;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
+
+@Service
+public class MonitoringLogService {
+
+
+    @Autowired
+    private RabbitMQProducerService rabbitMQProducerService;
+
+    @Autowired
+    private MonitoringLogRepository monitoringLogRepository;
+
+    @Autowired
+    private MonitoringApiRepository monitoringApiRepository;
+
+    @Autowired
+    private AlertRepository alertRepository;
+
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private WebClient webClient;
+
+    @Autowired
+    private StatusSuggestionService suggestionService;
+
+    public MonitoringLog monitoringLog(Long apiId)
+    {
+        int statusCode=0;  //default
+        Long responseTime=0L; //default
+
+        MonitoringApi api = monitoringApiRepository.findById(apiId)
+                .orElseThrow(() -> new ApiIdNotFoundException("This API Id Not Exist"));
+
+        Long startTime = System.currentTimeMillis();
+        try {
+
+            ResponseEntity<String> response = webClient.get()
+                    .uri(api.getUrl())
+                    .retrieve()
+                    .toEntity(String.class)
+                    .block();
+
+            System.out.println("STATUS CODE = " + statusCode);
+
+            Long endTime = System.currentTimeMillis();
+            responseTime = endTime - startTime;
+
+            statusCode=response.getStatusCode().value();
+            if (statusCode >= 200 && statusCode < 400) {
+
+                api.setCurrentStatus(ApiStatus.UP);
+                monitoringApiRepository.save(api);
+                System.out.println("SUCCESS BLOCK");
+                Alert exist=new Alert();
+                exist=alertRepository.findByApiAndStatus(api,AlertStatus.OPEN);
+                if(exist!=null)
+                {
+                    System.out.println("OPEN ALERT FOUND");
+                    exist.setStatus(AlertStatus.RESOLVED);
+                    alertRepository.save(exist);
+
+                    System.out.println("SENDING UP MESSAGE");
+
+                    //yaha par rabbitmq resolve mail bhej raha ha queue ma
+                    rabbitMQProducerService.sendMessage(
+                            new EmailMessageDTO(
+                                    api.getId(),
+                                    statusCode,
+                                    "UP"
+                            )
+                    );
+                }
+                System.out.println("SENDING MAIL FOR UP STATUS WITH STATUS CODE: "+statusCode);
+                return saveLog(api,statusCode,responseTime,ApiStatus.UP);
+            }
+            else {
+                System.out.println("DOWN BLOCK");
+                handleDownAlert(api,statusCode);
+                return saveLog(api,statusCode,responseTime,ApiStatus.DOWN);
+            }
+        }
+        catch(WebClientResponseException ex)
+        {
+            // Jab External API 4xx ya 5xx return kare (e.g., 404, 401, 500, 502)
+            responseTime=System.currentTimeMillis()-startTime;
+            statusCode=ex.getStatusCode().value();
+            handleDownAlert(api,statusCode);
+            saveLog(api,statusCode,responseTime,ApiStatus.DOWN);
+            throw ex;
+        }
+        catch(WebClientRequestException ex)
+        {
+            // External API hit hi nahi ho payi (Server Down, DNS Fail, Connection Refused)
+            responseTime=System.currentTimeMillis()-startTime;
+            statusCode=503;
+            handleDownAlert(api,statusCode);
+            saveLog(api,statusCode,responseTime,ApiStatus.DOWN);
+            throw ex;
+        }
+        catch (Exception ex)
+        {
+            //hmara khud ka spring boot code/EMAIL/DB ma koi error aye to ya
+            System.out.println("catch execute 2");
+            responseTime=System.currentTimeMillis()-startTime;
+            statusCode=500;
+            handleDownAlert(api,statusCode);
+            saveLog(api,statusCode,responseTime,ApiStatus.DOWN);
+            throw new RuntimeException("Internal error while monitoring API:" + ex.getMessage());
+        }
+    }
+
+    // helper method Alerts
+    public void handleDownAlert(MonitoringApi api,int statusCode)
+    {
+        api.setCurrentStatus(ApiStatus.DOWN);
+        monitoringApiRepository.save(api);
+
+        Alert exist=alertRepository.findByApiAndStatus(api,AlertStatus.OPEN);
+
+        if(exist==null)
+        {
+            Alert alert=new Alert();
+            alert.setStatus(AlertStatus.OPEN);
+            alert.setApi(api);
+            alert.setCreatedAt(LocalDateTime.now());
+            alert.setMessage(api.getApiName()+" API is DOWN with statusCode :"+statusCode);
+            alertRepository.save(alert);
+
+            //yaha par rabbitmq email bhej raha h queue ma
+            rabbitMQProducerService.sendMessage(
+                    new EmailMessageDTO(
+                            api.getId(),
+                            statusCode,
+                            "DOWN"
+                    )
+            );
+        }
+    }
+
+    //helper method Log save
+    public MonitoringLog saveLog(MonitoringApi api,int statusCode,Long responseTime,ApiStatus status)
+    {
+        MonitoringLog log=new MonitoringLog();
+        log.setStatusCode(statusCode);
+        log.setResponseTime(responseTime);
+        log.setCreatedAt(LocalDateTime.now());
+        log.setStatus(status);
+        log.setApi(api);
+        System.out.println("Monitoring api : "+api.getApiName() + "status code :"+ statusCode);
+        return monitoringLogRepository.save(log);
+    }
+
+    public void monitorAllLogs() {
+        List<MonitoringApi> apis = monitoringApiRepository.findByIsActiveTrue();
+        System.out.println(
+                "Total APIs = " +
+                        apis.size()
+        );
+        for (MonitoringApi api : apis) {
+
+            try {
+                System.out.println(
+                        "Running for API : "
+                                + api.getId()
+                );
+                monitoringLog(api.getId());
+            }catch (Exception ex)
+            {
+                ex.printStackTrace();
+            }
+        }
+    }
+
+    public List<ResponseMonitoringLogDTO> historyLog(Long apiId){
+        validateOwnership(apiId);
+
+        List<MonitoringLog> historylog=monitoringLogRepository.findByApiId(apiId);
+
+        List<ResponseMonitoringLogDTO> response=historylog.stream()
+                .map(log->{
+                    StatusSuggestionDTO dto=suggestionService.getInsight(log.getStatusCode());
+                    ResponseMonitoringLogDTO responseDto=new ResponseMonitoringLogDTO();
+
+                    responseDto.setId(log.getId());
+                    responseDto.setStatus(log.getStatus());
+                    responseDto.setStatusCode(log.getStatusCode());
+                    responseDto.setResponseTime(log.getResponseTime());
+                    responseDto.setCreatedAt(log.getCreatedAt());
+                    responseDto.setReason(dto.getReason());
+                    responseDto.setSuggestion(dto.getSuggestion());
+                    return responseDto;
+                })
+                .toList();
+
+        return response;
+    }
+
+    public ResponseMonitoringLogDTO getCurrentLog(Long apiId) {
+
+        validateOwnership(apiId);
+
+        MonitoringLog currentlog=monitoringLogRepository.findTopByApiIdOrderByCreatedAtDesc(apiId);
+
+        StatusSuggestionDTO dto=suggestionService.getInsight(currentlog.getStatusCode());
+
+        ResponseMonitoringLogDTO responseDto=new ResponseMonitoringLogDTO();
+
+        responseDto.setId(currentlog.getId());
+        responseDto.setStatus(currentlog.getStatus());
+        responseDto.setStatusCode(currentlog.getStatusCode());
+        responseDto.setResponseTime(currentlog.getResponseTime());
+        responseDto.setCreatedAt(currentlog.getCreatedAt());
+        responseDto.setReason(dto.getReason());
+        responseDto.setSuggestion(dto.getSuggestion());
+
+        return responseDto;
+    }
+
+
+//    @Cacheable("userDashboard")
+    public UserDashboardDTO userDashboard() {
+
+        System.out.println("USER DASHBOARD DB HIT");
+        User currentUser=getCurrentUser();
+
+        // ab current user sa UserId nikli
+        Long userId= currentUser.getId();
+
+        Long totalApis=monitoringApiRepository.countByUserId(userId);
+        Long statusTrue=monitoringApiRepository.countByUserIdAndIsActive(userId,true);
+        Long statusFalse=monitoringApiRepository.countByUserIdAndIsActive(userId,false);
+        Long totalAlerts=alertRepository.countByApiUserId(userId);
+        Long totalStatusOpen=alertRepository.countByApiUserIdAndStatus(userId,AlertStatus.OPEN);
+        Long totalStatusResolve=alertRepository.countByApiUserIdAndStatus(userId,AlertStatus.RESOLVED);
+        Long upApis= monitoringApiRepository
+                        .countByUserIdAndCurrentStatus(
+                                userId,
+                                ApiStatus.UP
+                        );
+
+        Long downApis= monitoringApiRepository
+                        .countByUserIdAndCurrentStatus(
+                                userId,
+                                ApiStatus.DOWN
+                        );
+
+        UserDashboardDTO dashbordDTO=new UserDashboardDTO();
+
+        dashbordDTO.setTotalApis(totalApis);
+        dashbordDTO.setInActiveApis(statusFalse);
+        dashbordDTO.setActiveApis(statusTrue);
+        dashbordDTO.setTotalAlerts(totalAlerts);
+        dashbordDTO.setOpenAlerts(totalStatusOpen);
+        dashbordDTO.setResolvedAlerts(totalStatusResolve);
+        dashbordDTO.setUpApis(upApis);
+        dashbordDTO.setDownApis(downApis);
+        return dashbordDTO;
+    }
+
+    // helper method
+    private MonitoringApi validateOwnership(Long apiId) {
+
+        MonitoringApi api=monitoringApiRepository.findById(apiId)
+                .orElseThrow(()->new ApiIdNotFoundException("Api Not Found"));
+
+
+        User currentUser=getCurrentUser();
+
+        if(currentUser==null)
+            throw new AccessDeniedException("User Not Authenticated");
+
+        if(api.getUser()==null||api.getUser().getId()==null)
+            throw new IllegalStateException("API has no valid owner");
+
+        if(currentUser.getId()==null)
+            throw new IllegalStateException("Current User ID is missing");
+
+
+        if(!Objects.equals(api.getUser().getId(),currentUser.getId()))
+            throw new AccessDeniedException("Access Denied !");
+
+        return api;
+    }
+
+    //helper method
+    public User getCurrentUser()
+    {
+        Authentication authentication=SecurityContextHolder.getContext().getAuthentication();
+
+        if(authentication==null||!authentication.isAuthenticated()||authentication instanceof AnonymousAuthenticationToken)
+            throw new AccessDeniedException("User Not Authenticated");
+
+        String email =authentication.getName();
+
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new UserNotFoundException("User Not Found"));
+    }
+
+    public List<ResponseAlertsDTO> getAlertsByStatus(AlertStatus status) {
+
+        User currentUser=getCurrentUser();
+        List<Alert> alerts=alertRepository.findByApiUserIdAndStatus(currentUser.getId(),status);
+
+        List<ResponseAlertsDTO> openAlertsDTO=alerts.stream()
+               .map(alert -> {
+                   ResponseAlertsDTO response=new ResponseAlertsDTO();
+                   response.setAlertId(alert.getId());
+                   response.setApiId(alert.getApi().getId());
+                   response.setApiName(alert.getApi().getApiName());
+                   response.setMessage(alert.getMessage());
+                   response.setStatus(alert.getStatus().name());
+                   response.setUrl(alert.getApi().getUrl());
+                   response.setCreatedAt(LocalDateTime.now());
+                   return response;
+               })
+               .toList();
+               return openAlertsDTO;
+    }
+
+    @CacheEvict(value={"userDashboard","adminDashboard"},allEntries = true)
+    public MonitoringApi updateApi(Long apiId, ApiUpdateDTO apiUpdateDTO) {
+
+        System.out.println("UPDATE API DB HIT");
+        MonitoringApi api=validateOwnership(apiId);  //check krna ki ya apiId usi user ki h jo current ma login h
+
+        if(apiUpdateDTO.getUrl()!=null)
+            api.setUrl(apiUpdateDTO.getUrl());
+
+        if(apiUpdateDTO.getApiName()!=null)
+            api.setApiName(apiUpdateDTO.getApiName());
+
+        if(apiUpdateDTO.getMonitoringInterval()!=null)
+            api.setMonitorInterval(apiUpdateDTO.getMonitoringInterval());
+
+        if(apiUpdateDTO.getMethod()!=null)
+            api.setMethod(apiUpdateDTO.getMethod());
+
+        return monitoringApiRepository.save(api);
+    }
+
+    @Transactional
+    @CacheEvict(value = {"userDashboard","adminDashboard"},allEntries = true)
+    public void deleteApi(Long apiId) {
+
+        System.out.println("DELETE DB HIT");
+        validateOwnership(apiId);
+        monitoringApiRepository.deleteById(apiId);
+    }
+
+//    @Cacheable("allUsers")
+    public List<getAllUserDTO> getAllUsers() {
+        System.out.println("GET ALL USER DB HIT");
+        List<User> totalUsers=userRepository.findAll();
+
+        List<getAllUserDTO> response=totalUsers.stream()
+                .map(totaluser->{
+                    getAllUserDTO getAll=new getAllUserDTO();
+
+                    getAll.setId(totaluser.getId());
+                    getAll.setName(totaluser.getName());
+                    getAll.setRole(totaluser.getRole().toString());
+                    getAll.setEmail(totaluser.getEmail());
+                    getAll.setCreatedAt(totaluser.getCreatedAt());
+                    return getAll;
+                })
+                .toList();
+        return response;
+    }
+
+//    @Cacheable(value = "userDetails",key = "#userId")
+    public UserDetailsDTO getUserDetailByUserId(Long userId) {
+
+        System.out.println("GET USER DETAILS DB HIT");
+        User user=userRepository.findById(userId)
+                .orElseThrow(()->new UserNotFoundException("User Not Found"));
+
+        Long totalApis=monitoringApiRepository.countByUserId(userId);
+        Long statusTrue=monitoringApiRepository.countByUserIdAndIsActive(userId,true);
+        Long statusFalse=monitoringApiRepository.countByUserIdAndIsActive(userId,false);
+        Long totalAlerts=alertRepository.countByApiUserId(userId);
+        Long totalStatusOpen=alertRepository.countByApiUserIdAndStatus(userId,AlertStatus.OPEN);
+        Long totalStatusResolve=alertRepository.countByApiUserIdAndStatus(userId,AlertStatus.RESOLVED);
+        Long upApis= monitoringApiRepository.countByUserIdAndCurrentStatus(
+                                userId,
+                                ApiStatus.UP);
+
+        Long downApis= monitoringApiRepository.countByUserIdAndCurrentStatus(
+                                userId,
+                                ApiStatus.DOWN);
+
+        UserDetailsDTO adminUserDeatilsDTO=new UserDetailsDTO();
+
+        adminUserDeatilsDTO.setId(user.getId());
+        adminUserDeatilsDTO.setName(user.getName());
+        adminUserDeatilsDTO.setEmail(user.getEmail());
+        adminUserDeatilsDTO.setRole(user.getRole().toString());
+        adminUserDeatilsDTO.setCreatedAt(user.getCreatedAt());
+        adminUserDeatilsDTO.setTotalApis(totalApis);
+        adminUserDeatilsDTO.setActiveApis(statusTrue);
+        adminUserDeatilsDTO.setInActiveApis(statusFalse);
+        adminUserDeatilsDTO.setOpenAlerts(totalStatusOpen);
+        adminUserDeatilsDTO.setResolvedAlerts(totalStatusResolve);
+        adminUserDeatilsDTO.setTotalAlerts(totalAlerts);
+        adminUserDeatilsDTO.setUpApis(upApis);
+        adminUserDeatilsDTO.setDownApis(downApis);
+
+        return adminUserDeatilsDTO;
+    }
+
+//    @Cacheable("adminDashboard")
+    public AdminDashboardDTO adminDashboard() {
+
+        System.out.println("ADMIN DASHBOARD DB HIT");
+        Long totalUser=userRepository.count();
+        Long totalApis=monitoringApiRepository.count();
+        Long activeApis=monitoringApiRepository.countByIsActive(true);
+        Long inActiveApis=monitoringApiRepository.countByIsActive(false);
+        Long openAlerts=alertRepository.countByStatus(AlertStatus.OPEN);
+        Long resolveAlert=alertRepository.countByStatus(AlertStatus.RESOLVED);
+        Long totalAlerts=alertRepository.count();
+        Long adminCount=userRepository.countByRole(Role.ADMIN);
+        Long userCount=userRepository.countByRole(Role.USER);
+        Long upApis= monitoringApiRepository.countByCurrentStatus(ApiStatus.UP);
+        Long downApis= monitoringApiRepository.countByCurrentStatus(ApiStatus.DOWN);
+
+        AdminDashboardDTO adminDashboardDTO=new AdminDashboardDTO();
+
+        adminDashboardDTO.setTotalUsers(totalUser);
+        adminDashboardDTO.setAdminCount(adminCount);
+        adminDashboardDTO.setUserCount(userCount);
+        adminDashboardDTO.setActiveApis(activeApis);
+        adminDashboardDTO.setInactiveApis(inActiveApis);
+        adminDashboardDTO.setTotalAlerts(totalAlerts);
+        adminDashboardDTO.setTotalApis(totalApis);
+        adminDashboardDTO.setOpenAlerts(openAlerts);
+        adminDashboardDTO.setResolvedAlerts(resolveAlert);
+
+        adminDashboardDTO.setUpApis(upApis);
+        adminDashboardDTO.setDownApis(downApis);
+        return adminDashboardDTO;
+    }
+
+    @CacheEvict(value={"allUsers","userDetails","adminDashboard"},allEntries = true)
+    public void userStatus(Long userId, UserStatus status) {
+
+        System.out.println("USER STATUS DB HIT");
+        User user=userRepository.findById(userId)
+                .orElseThrow(()->new UserNotFoundException("User With Id :"+userId+"Not Found"));
+
+        user.setUserStatus(status);
+        userRepository.save(user);
+    }
+}
