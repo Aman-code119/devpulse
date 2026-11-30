@@ -27,3 +27,6 @@ jobs:
 
       - name: Build Project
         run: ./mvnw clean package
+
+      - name: Build Docker Image
+        run: docker build -t devpulse
