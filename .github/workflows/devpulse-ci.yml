@@ -22,5 +22,8 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Give Execute Permission
+        run: chmod +x mvnw
+
       - name: Build Project
         run: ./mvnw clean package
