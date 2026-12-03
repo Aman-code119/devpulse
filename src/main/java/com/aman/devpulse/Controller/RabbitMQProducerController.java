@@ -1,7 +1,7 @@
 package com.aman.devpulse.Controller;
 
 import com.aman.devpulse.DTO.EmailMessageDTO;
-import com.aman.devpulse.Service.RabbitMQProducerService;
+import com.aman.devpulse.service.RabbitMQProducerService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;

@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 
 @Getter
 @Setter
-public class ResponseMonitoringApiDTO {
+public class MonitoringApiResponseDTO {
 
     private Long Id;
     private String apiName;

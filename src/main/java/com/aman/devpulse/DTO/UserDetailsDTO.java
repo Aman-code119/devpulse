@@ -23,4 +23,5 @@ public class UserDetailsDTO implements Serializable {
     private Long resolvedAlerts;
     private long upApis;
     private Long downApis;
+
 }

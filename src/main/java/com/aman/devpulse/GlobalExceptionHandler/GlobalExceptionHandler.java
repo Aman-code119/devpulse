@@ -4,8 +4,7 @@ import com.aman.devpulse.CustomException.*;
 import com.aman.devpulse.DTO.GlobalExceptionHandlerResponseDTO;
 import com.aman.devpulse.DTO.StatusSuggestionDTO;
 import com.aman.devpulse.GoodJSONFormat.ApiResponse;
-import com.aman.devpulse.Service.StatusSuggestionService;
-import io.jsonwebtoken.ExpiredJwtException;
+import com.aman.devpulse.service.StatusSuggestionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,15 +14,11 @@ import org.springframework.security.authentication.InternalAuthenticationService
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import java.nio.channels.AcceptPendingException;
 import java.time.LocalDateTime;
-import java.util.HashMap;
-import java.util.Map;
+
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.web.reactive.function.client.WebClientException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -331,7 +326,6 @@ private StatusSuggestionService suggestionService;
     @ExceptionHandler(RefreshTokenExpiredException.class)
     public ResponseEntity<GlobalExceptionHandlerResponseDTO> handleRefreshToken(RefreshTokenExpiredException ex)
     {
-
         GlobalExceptionHandlerResponseDTO responseDTO=new GlobalExceptionHandlerResponseDTO(
                 false,
                 "REFRESH_TOKEN_EXPIRED",
@@ -343,6 +337,37 @@ private StatusSuggestionService suggestionService;
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(responseDTO);
     }
 
+    //Incorrect Password ya loggin user ka change password sa ana vali exception h
+    @ExceptionHandler(IncorrectPasswordException.class)
+    public ResponseEntity<GlobalExceptionHandlerResponseDTO> handleIncorrectPassword(IncorrectPasswordException ex)
+    {
+        GlobalExceptionHandlerResponseDTO response=new GlobalExceptionHandlerResponseDTO(
+                false,
+                ex.getMessage(),
+                "Incorrect current password.",
+                "The current password you entered does not match your existing account password.",
+                "Please check your current password (ensure Caps Lock is off) and try again, or log out and use 'Forgot Password' to reset it.",
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    //invalid OTP
+    @ExceptionHandler(InvalidOTPException.class)
+    public ResponseEntity<GlobalExceptionHandlerResponseDTO> handleInvalidOtp(InvalidOTPException ex)
+    {
+        GlobalExceptionHandlerResponseDTO response=new GlobalExceptionHandlerResponseDTO(
+                false,
+                ex.getMessage(),
+                "Incorrect OTP entered.",
+                "The verification code you provided does not match the OTP sent to your registered email.",
+                "Please check your latest email for the exact code and enter it again, or request a new OTP.",
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
 }
 
 

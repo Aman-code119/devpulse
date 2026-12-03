@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 
 @Getter
 @Setter
-public class ResponseAlertsDTO implements Serializable {
+public class AlertsResponseDTO implements Serializable {
     private Long alertId;
     private Long apiId;
     private String apiName;

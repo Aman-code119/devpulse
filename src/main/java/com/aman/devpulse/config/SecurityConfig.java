@@ -63,8 +63,8 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable()) // Postman se POST requests allow karne ke liye
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/CreateUser/newUser").permitAll()
-                        .requestMatchers("/CreateUser/login").permitAll()
+                        .requestMatchers("/Create/newUser").permitAll()
+                        .requestMatchers("/Create/login").permitAll()
                         .requestMatchers("/error").permitAll() // all 401 error ko solve krna ka liya
                         .requestMatchers(("/email/**")).permitAll()
                         .requestMatchers("/rabbit/**").permitAll()
@@ -72,11 +72,16 @@ public class SecurityConfig {
                         .requestMatchers("/checklog/refresh-token").permitAll()
                         .requestMatchers("/checklog/simple-mail").permitAll()
                         .requestMatchers("/actuator/**").permitAll()
+                        .requestMatchers("/Create/request-forgot-Password").permitAll()
+                        .requestMatchers("/Create/verifyOTP").permitAll()
 
-                        .requestMatchers("/CreateUser/user/logout").hasAuthority("ROLE_USER")
+                        .requestMatchers("/RequestForApi/**").hasAnyAuthority("ROLE_ADMIN","ROLE_USER")
+                        .requestMatchers("/Create/change-password").hasAnyAuthority("ROLE_USER","ROLE_ADMIN")
+                        .requestMatchers("/Create/updateProfile").hasAnyAuthority("ROLE_USER","ROLE_ADMIN")
+                        .requestMatchers("/Create/getProfile").hasAnyAuthority("ROLE_USER","ROLE_ADMIN")
+                        .requestMatchers("/Create/logout").hasAnyAuthority("ROLE_USER","ROLE_ADMIN")
                         .requestMatchers("/checklog/admin/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers("/checklog/user/**").hasAuthority("ROLE_USER")
-                        .requestMatchers("/RequestForApi/user/**").hasAuthority("ROLE_USER")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(exception -> exception

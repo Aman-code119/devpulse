@@ -1,10 +1,10 @@
 package com.aman.devpulse.Controller;
 
 import com.aman.devpulse.DTO.RequestMonitoringApiDTO;
-import com.aman.devpulse.DTO.ResponseMonitoringApiDTO;
+import com.aman.devpulse.DTO.MonitoringApiResponseDTO;
 import com.aman.devpulse.Entity.MonitoringApi;
 import com.aman.devpulse.GoodJSONFormat.ApiResponse;
-import com.aman.devpulse.Service.MonitoringApiService;
+import com.aman.devpulse.service.MonitoringApiService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.modelmapper.ModelMapper;
@@ -25,15 +25,15 @@ public class RequestMonitoringApiController {
     private ModelMapper modelMapper;
 
 
-    @PostMapping("/user/addApi")
+    @PostMapping("/addApi")
     public ResponseEntity addApi(@Valid @RequestBody RequestMonitoringApiDTO requestDTO)
     {
         MonitoringApi savedMonitor=monitoringApiService.addApi(requestDTO);
 
         //ek line ma entity ka data DTO ma automatic map ho gya
-        ResponseMonitoringApiDTO responseDTO=modelMapper.map(savedMonitor, ResponseMonitoringApiDTO.class);
+        MonitoringApiResponseDTO responseDTO=modelMapper.map(savedMonitor, MonitoringApiResponseDTO.class);
 
-        ApiResponse<ResponseMonitoringApiDTO> response=new ApiResponse<>(
+        ApiResponse<MonitoringApiResponseDTO> response=new ApiResponse<>(
                 true,
                 "api hit Successfully",
                 responseDTO,
@@ -43,7 +43,7 @@ public class RequestMonitoringApiController {
     }
 
     @Operation(description = "Manually API ko Active / Inactive set krna")
-    @PatchMapping("/user/{ApiId}/status")
+    @PatchMapping("/{ApiId}/status")
     public ResponseEntity deactivateApi(@PathVariable Long ApiId,@RequestParam Boolean status)
     {
         MonitoringApi saveStatus=monitoringApiService.deactivate(ApiId,status);

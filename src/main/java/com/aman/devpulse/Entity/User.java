@@ -37,4 +37,6 @@ public class User {
 
     @OneToMany(mappedBy ="user")
     private List<MonitoringApi> apis;
+
+    private String profileUrl;
 }

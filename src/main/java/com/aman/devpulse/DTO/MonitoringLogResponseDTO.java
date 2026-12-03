@@ -1,7 +1,6 @@
 package com.aman.devpulse.DTO;
 
 import com.aman.devpulse.ENUM.ApiStatus;
-import com.aman.devpulse.Entity.MonitoringApi;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -13,7 +12,7 @@ import java.time.LocalDateTime;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
-public class ResponseMonitoringLogDTO {
+public class MonitoringLogResponseDTO {
 
     private Long Id;
     private ApiStatus status;

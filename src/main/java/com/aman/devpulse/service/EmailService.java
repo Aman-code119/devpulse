@@ -1,4 +1,4 @@
-package com.aman.devpulse.Service;
+package com.aman.devpulse.service;
 
 import com.aman.devpulse.DTO.StatusSuggestionDTO;
 import com.aman.devpulse.Entity.MonitoringApi;
@@ -127,5 +127,16 @@ public class EmailService {
 
         message.setText(body);
         mailSender.send(message);
+    }
+
+    public void sendOTPMail(String email,String otp)
+    {
+        SimpleMailMessage mail=new SimpleMailMessage();
+
+        mail.setTo(email);
+        mail.setSubject("Devpulse Password Reset OTP");
+        mail.setText("Your OTP is : " + otp +
+                "\nValid for 5 Minutes.");
+        mailSender.send(mail);
     }
 }

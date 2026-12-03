@@ -1,28 +1,22 @@
 package com.aman.devpulse.Controller;
 
-import com.aman.devpulse.DTO.LoginDTO;
-import com.aman.devpulse.DTO.LoginResponseDTO;
-import com.aman.devpulse.DTO.ResponseUserDTO;
-import com.aman.devpulse.DTO.createUserDTO;
+import com.aman.devpulse.DTO.*;
 import com.aman.devpulse.GoodJSONFormat.ApiResponse;
 import com.aman.devpulse.JWT.AuthenticationService;
-import com.aman.devpulse.Service.UserService;
+import com.aman.devpulse.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import com.aman.devpulse.Entity.User;
 
 import java.time.LocalDateTime;
 
 @RestController
-@RequestMapping("/CreateUser")
+@RequestMapping("/Create")
 public class UserController {
 
     @Autowired
@@ -73,7 +67,7 @@ public class UserController {
     }
 
 
-    @PostMapping("/user/logout")
+    @PostMapping("/logout")
     public ResponseEntity logout() {
         try {
             userService.logout();
@@ -92,5 +86,83 @@ public class UserController {
             ex.printStackTrace();
             throw ex;
         }
+    }
+
+    @PatchMapping("/updateProfile")
+    public ResponseEntity updateProfile(@RequestBody UpdateUserProfilerequestDTO request)
+    {
+        userService.updateUserProfile(request);
+
+        ApiResponse<?> response=new ApiResponse<>(
+                true,
+                "User Profile Updated Successfully",
+                null,
+                LocalDateTime.now()
+        );
+
+        return new ResponseEntity<>(response,HttpStatus.ACCEPTED);
+
+    }
+
+    @GetMapping("/getProfile")
+    public ResponseEntity getProfile()
+    {
+        userProfileDTO userprofile=userService.getUserProfile();
+        ApiResponse<userProfileDTO> response=new ApiResponse<>(
+                true,
+                "User profile Successfully!",
+                userprofile,
+                LocalDateTime.now()
+        );
+
+        return new ResponseEntity<>(response,HttpStatus.ACCEPTED);
+    }
+
+    //ya agar user apn password bhul gya to
+    @PostMapping("/request-forgot-Password")
+    public ResponseEntity requestResetPassword(passwordResetRequestDTO request)
+    {
+        userService.generateOtp(request);
+
+        ApiResponse<?> response=new ApiResponse<>(
+                true,
+                "OTP sends to your registered Email :"+request.getEmail(),
+                null,
+                LocalDateTime.now()
+        );
+
+        return new ResponseEntity<>(response,HttpStatus.ACCEPTED);
+    }
+
+    @PostMapping("/verifyOTP")
+    public ResponseEntity verifyOtpRequest(@RequestBody verifyOTPRequestDTO request)
+    {
+        userService.resetPassword(request);
+
+        ApiResponse<?> response=new ApiResponse<>(
+                true,
+                "OTP verify Successfully & Password Updated Successfully !",
+                null,
+                LocalDateTime.now()
+        );
+
+        return new ResponseEntity<>(response,HttpStatus.ACCEPTED);
+    }
+
+
+    //ya jan work krafa jab user loggin h or password change ka liya bol raha h
+    @PatchMapping("/change-password")
+    public ResponseEntity changePassword(@RequestBody changePasswordRequestDTO request)
+    {
+        userService.changePassword(request);
+
+        ApiResponse<?> response=new ApiResponse<>(
+                true,
+                "Your password changes Successfully !",
+                null,
+                LocalDateTime.now()
+        );
+
+        return new ResponseEntity<>(response,HttpStatus.ACCEPTED);
     }
 }

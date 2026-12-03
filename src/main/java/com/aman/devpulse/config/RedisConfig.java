@@ -6,6 +6,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+
 @Configuration
 @EnableCaching
 public class RedisConfig {
@@ -17,5 +19,11 @@ public class RedisConfig {
         return RedisCacheManager
                 .builder(connectionFactory)
                 .build();
+    }
+
+    @Bean
+    public StringRedisTemplate stringRedisTemplate(RedisConnectionFactory connectionFactory)
+    {
+        return new StringRedisTemplate(connectionFactory);
     }
 }

@@ -5,11 +5,8 @@ import com.aman.devpulse.ENUM.AlertStatus;
 import com.aman.devpulse.ENUM.UserStatus;
 import com.aman.devpulse.Entity.MonitoringApi;
 import com.aman.devpulse.GoodJSONFormat.ApiResponse;
-import com.aman.devpulse.JWT.JwtService;
 import com.aman.devpulse.JWT.RefreshTokenService;
-import com.aman.devpulse.Repository.MonitoringApiRepository;
-import com.aman.devpulse.Service.EmailService;
-import com.aman.devpulse.Service.MonitoringLogService;
+import com.aman.devpulse.service.MonitoringLogService;
 import io.swagger.v3.oas.annotations.Operation;
 import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,17 +25,8 @@ public class MonitorLogController {
 @Autowired
 private MailSender mailSender;
 
-//    @Autowired
-//    private MonitoringApiRepository monitoringApiRepository;
-//
-//    @Autowired
-//    private EmailService emailService;
-
     @Autowired
     private RefreshTokenService refreshTokenService;
-
-//    @Autowired
-//    private JwtService jwtService;
 
     @Autowired
     private MonitoringLogService monitoringLogService;
@@ -50,9 +38,9 @@ private MailSender mailSender;
     @GetMapping("/user/monitorlog/{ApiId}")
     public ResponseEntity historyLog(@PathVariable Long ApiId)
     {
-        List<ResponseMonitoringLogDTO> logs=monitoringLogService.historyLog(ApiId);
+        List<MonitoringLogResponseDTO> logs=monitoringLogService.historyLog(ApiId);
 
-        ApiResponse<List<ResponseMonitoringLogDTO>> response=new ApiResponse<>(
+        ApiResponse<List<MonitoringLogResponseDTO>> response=new ApiResponse<>(
                 true,
                 "History Fetch successfully!",
                 logs,
@@ -66,9 +54,9 @@ private MailSender mailSender;
     @GetMapping("/user/current-monitoring/{ApiId}")
     public ResponseEntity liveLog(@PathVariable Long ApiId)
     {
-        ResponseMonitoringLogDTO response=monitoringLogService.getCurrentLog(ApiId);
+        MonitoringLogResponseDTO response=monitoringLogService.getCurrentLog(ApiId);
 
-        ApiResponse<ResponseMonitoringLogDTO> savedResponse=new ApiResponse<>(
+        ApiResponse<MonitoringLogResponseDTO> savedResponse=new ApiResponse<>(
                 true,
                 "Current Log",
                 response,
@@ -96,8 +84,8 @@ private MailSender mailSender;
     @GetMapping("/user/getAlerts/{status}")
     public ResponseEntity openAlerts(@RequestParam AlertStatus status)
     {
-       List<ResponseAlertsDTO> responseAlertsDTOS =monitoringLogService.getAlertsByStatus(status);
-       ApiResponse<List<ResponseAlertsDTO>> response=new ApiResponse<>(
+       List<AlertsResponseDTO> responseAlertsDTOS =monitoringLogService.getAlertsByStatus(status);
+       ApiResponse<List<AlertsResponseDTO>> response=new ApiResponse<>(
                true,
                "Alerts Fetch Successfully !",
                responseAlertsDTOS,

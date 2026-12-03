@@ -1,4 +1,4 @@
-package com.aman.devpulse.Service;
+package com.aman.devpulse.service;
 
 import com.aman.devpulse.CustomMetrix.MetricService;
 import com.aman.devpulse.DTO.EmailMessageDTO;

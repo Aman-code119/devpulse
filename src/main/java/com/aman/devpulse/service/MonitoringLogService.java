@@ -1,4 +1,4 @@
-package com.aman.devpulse.Service;
+package com.aman.devpulse.service;
 
 import com.aman.devpulse.CustomException.ApiIdNotFoundException;
 import com.aman.devpulse.CustomException.UserNotFoundException;
@@ -206,15 +206,15 @@ public class MonitoringLogService {
         }
     }
 
-    public List<ResponseMonitoringLogDTO> historyLog(Long apiId){
+    public List<MonitoringLogResponseDTO> historyLog(Long apiId){
         validateOwnership(apiId);
 
         List<MonitoringLog> historylog=monitoringLogRepository.findByApiId(apiId);
 
-        List<ResponseMonitoringLogDTO> response=historylog.stream()
+        List<MonitoringLogResponseDTO> response=historylog.stream()
                 .map(log->{
                     StatusSuggestionDTO dto=suggestionService.getInsight(log.getStatusCode());
-                    ResponseMonitoringLogDTO responseDto=new ResponseMonitoringLogDTO();
+                    MonitoringLogResponseDTO responseDto=new MonitoringLogResponseDTO();
 
                     responseDto.setId(log.getId());
                     responseDto.setStatus(log.getStatus());
@@ -230,7 +230,7 @@ public class MonitoringLogService {
         return response;
     }
 
-    public ResponseMonitoringLogDTO getCurrentLog(Long apiId) {
+    public MonitoringLogResponseDTO getCurrentLog(Long apiId) {
 
         validateOwnership(apiId);
 
@@ -238,7 +238,7 @@ public class MonitoringLogService {
 
         StatusSuggestionDTO dto=suggestionService.getInsight(currentlog.getStatusCode());
 
-        ResponseMonitoringLogDTO responseDto=new ResponseMonitoringLogDTO();
+        MonitoringLogResponseDTO responseDto=new MonitoringLogResponseDTO();
 
         responseDto.setId(currentlog.getId());
         responseDto.setStatus(currentlog.getStatus());
@@ -331,14 +331,14 @@ public class MonitoringLogService {
                 .orElseThrow(() -> new UserNotFoundException("User Not Found"));
     }
 
-    public List<ResponseAlertsDTO> getAlertsByStatus(AlertStatus status) {
+    public List<AlertsResponseDTO> getAlertsByStatus(AlertStatus status) {
 
         User currentUser=getCurrentUser();
         List<Alert> alerts=alertRepository.findByApiUserIdAndStatus(currentUser.getId(),status);
 
-        List<ResponseAlertsDTO> openAlertsDTO=alerts.stream()
+        List<AlertsResponseDTO> openAlertsDTO=alerts.stream()
                .map(alert -> {
-                   ResponseAlertsDTO response=new ResponseAlertsDTO();
+                   AlertsResponseDTO response=new AlertsResponseDTO();
                    response.setAlertId(alert.getId());
                    response.setApiId(alert.getApi().getId());
                    response.setApiName(alert.getApi().getApiName());

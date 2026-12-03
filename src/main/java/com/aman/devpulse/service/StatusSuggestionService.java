@@ -1,4 +1,4 @@
-package com.aman.devpulse.Service;
+package com.aman.devpulse.service;
 
 import com.aman.devpulse.DTO.StatusSuggestionDTO;
 import org.springframework.stereotype.Service;

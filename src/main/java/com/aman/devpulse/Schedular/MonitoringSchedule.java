@@ -1,6 +1,6 @@
 package com.aman.devpulse.Schedular;
 
-import com.aman.devpulse.Service.MonitoringLogService;
+import com.aman.devpulse.service.MonitoringLogService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;

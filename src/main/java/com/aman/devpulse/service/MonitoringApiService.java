@@ -1,4 +1,4 @@
-package com.aman.devpulse.Service;
+package com.aman.devpulse.service;
 
 import com.aman.devpulse.CustomException.AccessDeniedException;
 import com.aman.devpulse.CustomException.ApiIdNotFoundException;
@@ -26,9 +26,9 @@ public class MonitoringApiService {
     private UserRepository userRepository;
 
 
-    @CacheEvict(value={"userDashboard","adminDashboard"},allEntries = true)
+    @CacheEvict(value = {"userDashboard", "adminDashboard"}, allEntries = true)
     public MonitoringApi addApi(RequestMonitoringApiDTO monitoringApiDTO) {
-        User user=getCurrentUser();
+        User user = getCurrentUser();
 
         System.out.println("ADD API DB HIT");
         MonitoringApi api = new MonitoringApi();
@@ -47,16 +47,15 @@ public class MonitoringApiService {
     public MonitoringApi deactivate(Long apiId, Boolean status) {
 
         validateOwnership(apiId);
-        MonitoringApi api=monitoringApiRepository.findById(apiId)
-                .orElseThrow(()-> new ApiIdNotFoundException("This Api Id NOT Found"));
+        MonitoringApi api = monitoringApiRepository.findById(apiId)
+                .orElseThrow(() -> new ApiIdNotFoundException("This Api Id NOT Found"));
 
         api.setIsActive(status);
         return monitoringApiRepository.save(api);
     }
 
     //helper method
-    public User getCurrentUser()
-    {
+    public User getCurrentUser() {
         String email =
                 SecurityContextHolder
                         .getContext()
@@ -68,15 +67,14 @@ public class MonitoringApiService {
     }
 
     // helper method
-    private MonitoringApi validateOwnership(Long apiId) {
+    public MonitoringApi validateOwnership(Long apiId) {
 
-        MonitoringApi api=monitoringApiRepository.findById(apiId)
-                .orElseThrow(()->new ApiIdNotFoundException("Api Not Found"));
+        MonitoringApi api = monitoringApiRepository.findById(apiId)
+                .orElseThrow(() -> new ApiIdNotFoundException("Api Not Found"));
 
 
-        User currentUser=getCurrentUser();
-        if(!api.getUser().getId().equals(currentUser.getId()))
-        {
+        User currentUser = getCurrentUser();
+        if (!api.getUser().getId().equals(currentUser.getId())) {
             throw new AccessDeniedException("Access Denied !");
         }
         return api;
