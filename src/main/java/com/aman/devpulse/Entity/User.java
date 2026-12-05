@@ -25,6 +25,8 @@ public class User {
     private Long Id;
     private String name;
     private String email;
+
+    @Column(nullable = true)
     private String password;
 
     @Enumerated(EnumType.STRING)
@@ -39,4 +41,7 @@ public class User {
     private List<MonitoringApi> apis;
 
     private String profileUrl;
+
+    private String authProvider;
 }
+

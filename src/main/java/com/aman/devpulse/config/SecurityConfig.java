@@ -1,6 +1,7 @@
 package com.aman.devpulse.config;
 
 import com.aman.devpulse.JWT.JwtAuthenticationFilter;
+import com.aman.devpulse.OAuth2Security.OAuth2SuccessHandler;
 import org.modelmapper.ModelMapper;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +26,8 @@ public class SecurityConfig {
     @Qualifier("handlerExceptionResolver")
     private HandlerExceptionResolver handlerExceptionResolver;
 
+    @Autowired
+    private OAuth2SuccessHandler oAuth2SuccessHandler;
     @Bean
     public ModelMapper modelMapper() {
         return new ModelMapper();
@@ -68,12 +71,11 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll() // all 401 error ko solve krna ka liya
                         .requestMatchers(("/email/**")).permitAll()
                         .requestMatchers("/rabbit/**").permitAll()
-                        .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/checklog/refresh-token").permitAll()
-                        .requestMatchers("/checklog/simple-mail").permitAll()
-                        .requestMatchers("/actuator/**").permitAll()
-                        .requestMatchers("/Create/request-forgot-Password").permitAll()
+                        .requestMatchers("/checklog/simple-mail").permitAll().requestMatchers("/Create/request-forgot-Password").permitAll()
                         .requestMatchers("/Create/verifyOTP").permitAll()
+                        .requestMatchers("/api/trial/check").permitAll()
+                        .requestMatchers("/auth/**", "/api/trial/**", "/oauth2/**", "/login/oauth2/**", "/swagger-ui/**", "/v3/api-docs/**", "/actuator/**").permitAll()
 
                         .requestMatchers("/RequestForApi/**").hasAnyAuthority("ROLE_ADMIN","ROLE_USER")
                         .requestMatchers("/Create/change-password").hasAnyAuthority("ROLE_USER","ROLE_ADMIN")
@@ -81,9 +83,11 @@ public class SecurityConfig {
                         .requestMatchers("/Create/getProfile").hasAnyAuthority("ROLE_USER","ROLE_ADMIN")
                         .requestMatchers("/Create/logout").hasAnyAuthority("ROLE_USER","ROLE_ADMIN")
                         .requestMatchers("/checklog/admin/**").hasAuthority("ROLE_ADMIN")
-                        .requestMatchers("/checklog/user/**").hasAuthority("ROLE_USER")
+                        .requestMatchers("/checklog/user/**").hasAnyAuthority("ROLE_USER","ROLE_ADMIN")
+                        .requestMatchers("/checklog/deleteApi/{apiId}").hasAnyAuthority("ROLE_ADMIN","ROLE_USER")
                         .anyRequest().authenticated()
                 )
+                .oauth2Login(oauth2->oauth2.successHandler(oAuth2SuccessHandler))
                 .exceptionHandling(exception -> exception
 
                         .authenticationEntryPoint((request, response, ex) ->

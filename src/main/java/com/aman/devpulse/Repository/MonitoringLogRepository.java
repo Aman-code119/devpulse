@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Repository
@@ -18,4 +19,6 @@ public interface MonitoringLogRepository extends JpaRepository<MonitoringLog,Lon
               FROM MonitoringLog m
     """)
     Double findAverageResponseTime();
+
+    void deleteByCreatedAtBefore(LocalDateTime localDateTime);
 }

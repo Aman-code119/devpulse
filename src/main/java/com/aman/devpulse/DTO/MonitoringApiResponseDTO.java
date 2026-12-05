@@ -1,5 +1,6 @@
 package com.aman.devpulse.DTO;
 
+import com.aman.devpulse.ENUM.ApiStatus;
 import com.aman.devpulse.ENUM.HttpMethodType;
 import lombok.Getter;
 import lombok.Setter;
@@ -17,4 +18,5 @@ public class MonitoringApiResponseDTO {
     private Integer monitoringInterval;
     private Boolean isActive;
     private LocalDateTime createdAt;
+    private ApiStatus currentStatus;
 }

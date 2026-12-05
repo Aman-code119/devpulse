@@ -4,9 +4,13 @@ import com.aman.devpulse.CustomException.*;
 import com.aman.devpulse.DTO.*;
 import com.aman.devpulse.ENUM.Role;
 import com.aman.devpulse.ENUM.UserStatus;
+import com.aman.devpulse.Entity.MonitoringApi;
+import com.aman.devpulse.Repository.MonitoringApiRepository;
+import com.aman.devpulse.Repository.MonitoringLogRepository;
 import com.aman.devpulse.Repository.RefreshTokenRepository;
 import com.aman.devpulse.Repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -19,10 +23,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 @RequiredArgsConstructor
 @Service
 public class UserService {
+
+
+    @Autowired
+    private ModelMapper modelMapper;
+
+    @Autowired
+    private MonitoringApiRepository monitoringApiRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -152,5 +164,17 @@ public class UserService {
         currentUser.setPassword(passwordEncoder.encode(request.getNewPassword()));
 
         userRepository.save(currentUser);
+    }
+
+    public List<MonitoringApiResponseDTO> getUserApis(String email) {
+
+        User user=userRepository.findByEmail(email)
+                .orElseThrow(()->new UserNotFoundException("User not Found"));
+
+        List<MonitoringApi> apis=monitoringApiRepository.findByUser(user);
+
+                return apis.stream()
+                .map(api -> modelMapper.map(api, MonitoringApiResponseDTO.class))
+                .toList();
     }
 }

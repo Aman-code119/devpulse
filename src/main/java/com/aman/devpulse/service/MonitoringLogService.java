@@ -3,10 +3,7 @@ package com.aman.devpulse.service;
 import com.aman.devpulse.CustomException.ApiIdNotFoundException;
 import com.aman.devpulse.CustomException.UserNotFoundException;
 import com.aman.devpulse.DTO.*;
-import com.aman.devpulse.ENUM.AlertStatus;
-import com.aman.devpulse.ENUM.ApiStatus;
-import com.aman.devpulse.ENUM.Role;
-import com.aman.devpulse.ENUM.UserStatus;
+import com.aman.devpulse.ENUM.*;
 import com.aman.devpulse.Entity.Alert;
 import com.aman.devpulse.Entity.MonitoringApi;
 import com.aman.devpulse.Entity.MonitoringLog;
@@ -17,12 +14,15 @@ import com.aman.devpulse.Repository.MonitoringLogRepository;
 import com.aman.devpulse.Repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.reactive.function.client.WebClient;
 import com.aman.devpulse.CustomException.AccessDeniedException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
@@ -60,88 +60,37 @@ public class MonitoringLogService {
 
     public MonitoringLog monitoringLog(Long apiId)
     {
-        int statusCode=0;  //default
-        Long responseTime=0L; //default
-
         MonitoringApi api = monitoringApiRepository.findById(apiId)
                 .orElseThrow(() -> new ApiIdNotFoundException("This API Id Not Exist"));
 
-        Long startTime = System.currentTimeMillis();
-        try {
 
-            ResponseEntity<String> response = webClient.get()
-                    .uri(api.getUrl())
-                    .retrieve()
-                    .toEntity(String.class)
-                    .block();
+        //call helper method for check apis
+        ApiCheckResult result=executeApiCheck(api.getUrl(),api.getMethod());
 
-            System.out.println("STATUS CODE = " + statusCode);
+        int statusCode= result.getStatusCode();
+        Long responseTime= result.getResponseTime();
 
-            Long endTime = System.currentTimeMillis();
-            responseTime = endTime - startTime;
+        // for UP Case
+        if(result.getStatus()==ApiStatus.UP)
+        {
+            api.setCurrentStatus(ApiStatus.UP);
+            monitoringApiRepository.save(api);
 
-            statusCode=response.getStatusCode().value();
-            if (statusCode >= 200 && statusCode < 400) {
+            Alert exist=alertRepository.findByApiAndStatus(api,AlertStatus.OPEN);
+            if(exist!=null)
+            {
+                exist.setStatus(AlertStatus.RESOLVED);
+                alertRepository.save(exist);
 
-                api.setCurrentStatus(ApiStatus.UP);
-                monitoringApiRepository.save(api);
-                System.out.println("SUCCESS BLOCK");
-                Alert exist=new Alert();
-                exist=alertRepository.findByApiAndStatus(api,AlertStatus.OPEN);
-                if(exist!=null)
-                {
-                    System.out.println("OPEN ALERT FOUND");
-                    exist.setStatus(AlertStatus.RESOLVED);
-                    alertRepository.save(exist);
-
-                    System.out.println("SENDING UP MESSAGE");
-
-                    //yaha par rabbitmq resolve mail bhej raha ha queue ma
-                    rabbitMQProducerService.sendMessage(
-                            new EmailMessageDTO(
-                                    api.getId(),
-                                    statusCode,
-                                    "UP"
-                            )
-                    );
-                }
-                System.out.println("SENDING MAIL FOR UP STATUS WITH STATUS CODE: "+statusCode);
-                return saveLog(api,statusCode,responseTime,ApiStatus.UP);
+                //yaha par rabbitmq resolve mail bhej raha ha queue ma
+                rabbitMQProducerService.sendMessage(new EmailMessageDTO(api.getId(),statusCode,"UP"));
             }
-            else {
-                System.out.println("DOWN BLOCK");
-                handleDownAlert(api,statusCode);
-                return saveLog(api,statusCode,responseTime,ApiStatus.DOWN);
-            }
+            return saveLog(api,statusCode,responseTime,ApiStatus.UP);
         }
-        catch(WebClientResponseException ex)
-        {
-            // Jab External API 4xx ya 5xx return kare (e.g., 404, 401, 500, 502)
-            responseTime=System.currentTimeMillis()-startTime;
-            statusCode=ex.getStatusCode().value();
-            handleDownAlert(api,statusCode);
-            saveLog(api,statusCode,responseTime,ApiStatus.DOWN);
-            throw ex;
-        }
-        catch(WebClientRequestException ex)
-        {
-            // External API hit hi nahi ho payi (Server Down, DNS Fail, Connection Refused)
-            responseTime=System.currentTimeMillis()-startTime;
-            statusCode=503;
-            handleDownAlert(api,statusCode);
-            saveLog(api,statusCode,responseTime,ApiStatus.DOWN);
-            throw ex;
-        }
-        catch (Exception ex)
-        {
-            //hmara khud ka spring boot code/EMAIL/DB ma koi error aye to ya
-            System.out.println("catch execute 2");
-            responseTime=System.currentTimeMillis()-startTime;
-            statusCode=500;
-            handleDownAlert(api,statusCode);
-            saveLog(api,statusCode,responseTime,ApiStatus.DOWN);
-            throw new RuntimeException("Internal error while monitoring API:" + ex.getMessage());
-        }
+
+        // for DOWN Case
+        handleDownAlert(api,statusCode);
+        return saveLog(api,statusCode,responseTime,ApiStatus.DOWN);
     }
 
     // helper method Alerts
@@ -352,7 +301,7 @@ public class MonitoringLogService {
                return openAlertsDTO;
     }
 
-    @CacheEvict(value={"userDashboard","adminDashboard"},allEntries = true)
+//    @CacheEvict(value={"userDashboard","adminDashboard"},allEntries = true)
     public MonitoringApi updateApi(Long apiId, ApiUpdateDTO apiUpdateDTO) {
 
         System.out.println("UPDATE API DB HIT");
@@ -374,17 +323,14 @@ public class MonitoringLogService {
     }
 
     @Transactional
-    @CacheEvict(value = {"userDashboard","adminDashboard"},allEntries = true)
+//    @Cacheable("deleteApis")
     public void deleteApi(Long apiId) {
-
-        System.out.println("DELETE DB HIT");
-        validateOwnership(apiId);
-        monitoringApiRepository.deleteById(apiId);
+        MonitoringApi api=validateOwnership(apiId);
+        monitoringApiRepository.delete(api);
     }
 
 //    @Cacheable("allUsers")
     public List<getAllUserDTO> getAllUsers() {
-        System.out.println("GET ALL USER DB HIT");
         List<User> totalUsers=userRepository.findAll();
 
         List<getAllUserDTO> response=totalUsers.stream()
@@ -396,6 +342,7 @@ public class MonitoringLogService {
                     getAll.setRole(totaluser.getRole().toString());
                     getAll.setEmail(totaluser.getEmail());
                     getAll.setCreatedAt(totaluser.getCreatedAt());
+                    getAll.setUserStatus(totaluser.getUserStatus());
                     return getAll;
                 })
                 .toList();
@@ -475,7 +422,7 @@ public class MonitoringLogService {
         return adminDashboardDTO;
     }
 
-    @CacheEvict(value={"allUsers","userDetails","adminDashboard"},allEntries = true)
+//    @CacheEvict(value={"allUsers","userDetails","adminDashboard"},allEntries = true)
     public void userStatus(Long userId, UserStatus status) {
 
         System.out.println("USER STATUS DB HIT");
@@ -484,5 +431,80 @@ public class MonitoringLogService {
 
         user.setUserStatus(status);
         userRepository.save(user);
+    }
+
+    //helper method for monitoring & trail check
+    public ApiCheckResult executeApiCheck(String url, HttpMethodType method)
+    {
+
+        ApiCheckResult result=new ApiCheckResult();
+
+        Long startTime=System.currentTimeMillis();
+        try
+        {
+            ResponseEntity<String> response=webClient
+                    .method(HttpMethod.valueOf(method.name()))
+                    .uri(url)
+                    .retrieve()
+                    .toEntity(String.class)
+                    .block();
+
+            int statusCode=(response!=null)? response.getStatusCode().value() :500;
+
+            Long responseTime=System.currentTimeMillis()-startTime;
+
+            result.setStatusCode(statusCode);
+            result.setResponseTime(responseTime);
+
+            result.setStatus((statusCode>=200 && statusCode<400)?ApiStatus.UP:ApiStatus.DOWN);
+
+            StatusSuggestionDTO dto=setSuggestion(statusCode);
+            result.setReason(dto.getReason());
+            result.setSuggestion(dto.getSuggestion());
+        }
+        catch (WebClientResponseException ex)
+        {
+            // Jab External API 4xx ya 5xx return kare (404, 401, 500, 502)
+            int statusCode1=ex.getStatusCode().value();
+
+            result.setStatusCode(statusCode1);
+            result.setResponseTime(System.currentTimeMillis()-startTime);
+            result.setStatus(ApiStatus.DOWN);
+
+            StatusSuggestionDTO dto1=setSuggestion(statusCode1);
+            result.setReason(dto1.getReason());
+            result.setSuggestion(dto1.getSuggestion());
+        }
+        catch (WebClientRequestException ex)
+        {
+            // External API hit hi nahi ho payi (Server Down, DNS Fail, Connection Refused)
+            result.setStatusCode(503);
+            result.setResponseTime(System.currentTimeMillis() - startTime);
+            result.setStatus(ApiStatus.DOWN);
+
+            StatusSuggestionDTO dto = setSuggestion(503);
+            result.setReason(dto.getReason());
+            result.setSuggestion(dto.getSuggestion());
+        }
+        catch (Exception ex)
+        {
+            //hmara khud ka spring boot code/EMAIL/DB ma koi error aye to ya
+
+            result.setStatusCode(500);
+            result.setResponseTime(System.currentTimeMillis()-startTime);
+            result.setStatus(ApiStatus.DOWN);
+
+            StatusSuggestionDTO dto2=setSuggestion(500);
+            result.setReason(dto2.getReason());
+            result.setSuggestion(dto2.getSuggestion());
+            throw new RuntimeException("Internal error while monitoring API:" + ex.getMessage());
+        }
+        return result;
+    }
+
+    // helper method for suggestion
+    public StatusSuggestionDTO setSuggestion(Integer statusCode)
+    {
+        return suggestionService.getInsight(statusCode);
     }
 }

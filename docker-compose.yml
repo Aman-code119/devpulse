@@ -59,3 +59,13 @@ services:
       - devpulse-postgres
       - devpulse-redis
       - devpulse-rabbitmq
+
+  devpulse-frontend:
+    build:
+      context: ../devpulse_frontend
+      dockerfile: Dockerfile
+    container_name: devpulse-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - devpulse-app

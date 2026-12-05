@@ -65,15 +65,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (email != null &&
-                SecurityContextHolder
-                        .getContext()
-                        .getAuthentication() == null) {
+        if (email != null) {
 
             UserDetails userDetails = customUserDetailService
-                    .loadUserByUsername(
-                            email
-                    );
+                    .loadUserByUsername(email);
 
             //check krna ki user ka status active h ya inactive h
             if (!userDetails.isEnabled()) {

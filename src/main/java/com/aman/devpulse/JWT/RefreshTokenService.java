@@ -6,7 +6,10 @@ import com.aman.devpulse.Repository.RefreshTokenRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.aman.devpulse.Entity.User;
+
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 @Service
 public class RefreshTokenService {
@@ -19,30 +22,25 @@ public class RefreshTokenService {
     private RefreshTokenRepository refreshTokenRepository;
 
     //ya refreshToken ko DB ma save kr raha h
-    public RefreshToken saveRefreshToken(User user, String refreshToken) {
+    public RefreshToken saveRefreshToken(User user, String token) {
 
-        RefreshToken refresh = new RefreshToken();
+        RefreshToken refreshToken=refreshTokenRepository.findByUser(user)
+                .orElse(new RefreshToken());
 
-        refresh.setToken(refreshToken);
+        refreshToken.setUser(user);
+        refreshToken.setToken(token);
+        refreshToken.setExpireDate(Instant.now().plus(30, ChronoUnit.DAYS));
 
-        refresh.setUser(user);
-
-        refresh.setExpireDate(
-                LocalDateTime.now()
-                        .plusDays(30));
-
-        return refreshTokenRepository.save(refresh);
+        return refreshTokenRepository.save(refreshToken);
     }
 
     public String refreshAccessToken(String refreshToken) {
 
         RefreshToken token =
-                refreshTokenRepository
-                        .findByToken(refreshToken)
+                refreshTokenRepository.findByToken(refreshToken)
                         .orElseThrow(() ->new RefreshTokenExpiredException("Refresh Token Invalid.!"));
 
-        if (token.getExpireDate()
-                .isBefore(LocalDateTime.now()))
+        if (token.getExpireDate().isBefore(Instant.now()))
             throw new RefreshTokenExpiredException("Refresh Token Expired.");
 
         return jwtService.generateAccessToken(token.getUser().getEmail());

@@ -4,15 +4,19 @@ import com.aman.devpulse.DTO.*;
 import com.aman.devpulse.ENUM.AlertStatus;
 import com.aman.devpulse.ENUM.UserStatus;
 import com.aman.devpulse.Entity.MonitoringApi;
+import com.aman.devpulse.Entity.TrialUsage;
 import com.aman.devpulse.GoodJSONFormat.ApiResponse;
 import com.aman.devpulse.JWT.RefreshTokenService;
 import com.aman.devpulse.service.MonitoringLogService;
+import com.aman.devpulse.service.TrialService;
+import com.aman.devpulse.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -22,8 +26,12 @@ import java.util.List;
 @RequestMapping("/checklog")
 public class MonitorLogController {
 
-@Autowired
-private MailSender mailSender;
+
+    @Autowired
+    private TrialService trialService;
+
+    @Autowired
+    private UserService userService;
 
     @Autowired
     private RefreshTokenService refreshTokenService;
@@ -110,7 +118,7 @@ private MailSender mailSender;
         return ResponseEntity.ok(response);
     }
 
-    @DeleteMapping("/user/deleteApi/{apiId}")
+    @DeleteMapping("/deleteApi/{apiId}")
     public ResponseEntity deleteApi(@PathVariable Long apiId)
     {
         monitoringLogService.deleteApi(apiId);
@@ -198,20 +206,26 @@ private MailSender mailSender;
        return ResponseEntity.ok(response);
    }
 
-    @GetMapping("/simple-mail")
-    public String simpleMail()
-    {
-        SimpleMailMessage msg =
-                new SimpleMailMessage();
+   @GetMapping("/user/apis")
+    public ResponseEntity<ApiResponse<List<MonitoringApiResponseDTO>>> getUserApis(Authentication authentication)
+   {
+       String email= authentication.getName();
 
-        msg.setTo("aman.dev.code01@gmail.com");
+       List<MonitoringApiResponseDTO> apis=userService.getUserApis(email);
 
-        msg.setSubject("TEST");
+       ApiResponse<List<MonitoringApiResponseDTO>> response=new ApiResponse<>(
+               true,
+               "User APIs fetched successfully",
+               apis,
+               LocalDateTime.now()
+       );
 
-        msg.setText("Hello Aman");
+       return ResponseEntity.ok(response);
+   }
 
-        mailSender.send(msg);
-
-        return "SUCCESS";
-    }
+   @GetMapping("/admin/trials")
+    public List<TrialUsage> getAllTrials()
+   {
+       return trialService.getAllTrialForAdmin();
+   }
 }

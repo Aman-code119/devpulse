@@ -368,8 +368,19 @@ private StatusSuggestionService suggestionService;
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
+
+    //handle Trial limit Exceeded
+    @ExceptionHandler(TrialLimitExceededException.class)
+    public ResponseEntity<GlobalExceptionHandlerResponseDTO> handleTrialExceeded(TrialLimitExceededException ex)
+    {
+        GlobalExceptionHandlerResponseDTO response=new GlobalExceptionHandlerResponseDTO(
+                false,
+                ex.getMessage(),
+                "Free trial limit Exceeded.",
+                "Your Free APIs Trial was Exceeded.",
+                "To Continue APIs Monitoring Sign-in.",
+                LocalDateTime.now()
+        );
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(response);
+    }
 }
-
-
-
-

@@ -5,12 +5,14 @@ import com.aman.devpulse.CustomException.ApiIdNotFoundException;
 import com.aman.devpulse.CustomException.UserNotFoundException;
 import com.aman.devpulse.DTO.RequestMonitoringApiDTO;
 import com.aman.devpulse.ENUM.ApiStatus;
+import com.aman.devpulse.ENUM.HttpMethodType;
 import com.aman.devpulse.Entity.MonitoringApi;
 import com.aman.devpulse.Entity.User;
 import com.aman.devpulse.Repository.MonitoringApiRepository;
 import com.aman.devpulse.Repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -26,7 +28,7 @@ public class MonitoringApiService {
     private UserRepository userRepository;
 
 
-    @CacheEvict(value = {"userDashboard", "adminDashboard"}, allEntries = true)
+//    @CacheEvict(value = {"userDashboard", "adminDashboard"}, allEntries = true)
     public MonitoringApi addApi(RequestMonitoringApiDTO monitoringApiDTO) {
         User user = getCurrentUser();
 
