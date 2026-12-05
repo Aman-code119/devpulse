@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### OAuth Security ka keys k aliya
+.env

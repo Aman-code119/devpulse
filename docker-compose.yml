@@ -51,6 +51,8 @@ services:
     build: .
 
     container_name: devpulse-app
+    env_file:
+      - .env
 
     ports:
       - "8081:8081"
