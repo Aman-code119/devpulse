@@ -34,3 +34,4 @@ build/
 
 ### OAuth Security ka keys k aliya
 .env
+.env

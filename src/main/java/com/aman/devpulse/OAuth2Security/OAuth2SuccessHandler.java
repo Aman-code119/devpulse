@@ -3,6 +3,7 @@ package com.aman.devpulse.OAuth2Security;
 import com.aman.devpulse.ENUM.Role;
 import com.aman.devpulse.ENUM.UserStatus;
 import com.aman.devpulse.Entity.User;
+import org.springframework.beans.factory.annotation.Value;
 import com.aman.devpulse.JWT.JwtService;
 import com.aman.devpulse.JWT.RefreshTokenService;
 import com.aman.devpulse.Repository.UserRepository;
@@ -30,6 +31,10 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
 
     @Autowired
     private RefreshTokenService refreshTokenService;
+
+    @Value("${FRONTEND_URL:http://localhost:5173}")
+    private String frontendUrl;
+
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException {
@@ -59,7 +64,8 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
 
         refreshTokenService.saveRefreshToken(user,refreshToken);
 
-        String targetUrl = "http://localhost:5173/oauth2/callback"
+
+        String targetUrl = frontendUrl + "/oauth2/callback"
                 + "?accessToken=" + URLEncoder.encode(accessToken, StandardCharsets.UTF_8)
                 + "&refreshToken=" + URLEncoder.encode(refreshToken, StandardCharsets.UTF_8)
                 + "&role=" + URLEncoder.encode(user.getRole().name(), StandardCharsets.UTF_8);
