@@ -23,6 +23,9 @@ public class WebClientConf {
         return WebClient.builder()
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .defaultHeader(HttpHeaders.USER_AGENT, "DevPulse-Monitor/1.0")
+                .codecs(configure->configure
+                        .defaultCodecs()
+                        .maxInMemorySize(10*1024*1024)) //256 KB ---- 10MD tak data la saktah
                 .build();
     }
 }

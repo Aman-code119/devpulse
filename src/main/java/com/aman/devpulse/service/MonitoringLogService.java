@@ -576,9 +576,12 @@ public class MonitoringLogService {
             }
 
             // Edge case: Agar user ne jaan-boojh kar expectedStatusCode = 404 ya 401 set kiya ho
-            boolean isUp = (expectedStatusCode != null && statusCode == expectedStatusCode);
-            result.setStatus(isUp ? ApiStatus.UP : ApiStatus.DOWN);
+            boolean hasExpectedCode = (expectedStatusCode != null && expectedStatusCode > 0);
+            boolean isUp = hasExpectedCode
+                    ? (statusCode == expectedStatusCode)
+                    : (statusCode >= 200 && statusCode < 300);
 
+            result.setStatus(isUp ? ApiStatus.UP : ApiStatus.DOWN);
             StatusSuggestionDTO dto = setSuggestion(statusCode);
             result.setReason(dto.getReason());
             result.setResponseBody(errBody);
