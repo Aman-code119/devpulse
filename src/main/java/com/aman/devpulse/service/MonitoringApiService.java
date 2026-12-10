@@ -54,7 +54,12 @@ public class MonitoringApiService {
             }
         }
         api.setRequestBody(monitoringApiDTO.getRequestBody());
-        api.setExpectedStatusCode(monitoringApiDTO.getExpectedStatusCode());
+        Integer expectedCode = (monitoringApiDTO.getExpectedStatusCode() != null
+                && monitoringApiDTO.getExpectedStatusCode() > 0)
+                ? monitoringApiDTO.getExpectedStatusCode()
+                : null;
+        api.setExpectedStatusCode(expectedCode);
+
         api.setIsActive(true);
         api.setCreatedAt(LocalDateTime.now());
         api.setCurrentStatus(ApiStatus.UNKNOWN);

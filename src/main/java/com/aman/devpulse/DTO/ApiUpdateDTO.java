@@ -12,4 +12,5 @@ public class ApiUpdateDTO {
     private String apiName;
     private Integer monitoringInterval;
     private HttpMethodType method;
+    private Integer expectedStatusCode;
 }

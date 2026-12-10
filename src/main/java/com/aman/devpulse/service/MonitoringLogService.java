@@ -347,7 +347,6 @@ public class MonitoringLogService {
 //    @CacheEvict(value={"userDashboard","adminDashboard"},allEntries = true)
     public MonitoringApi updateApi(Long apiId, ApiUpdateDTO apiUpdateDTO) {
 
-        System.out.println("UPDATE API DB HIT");
         MonitoringApi api=validateOwnership(apiId);  //check krna ki ya apiId usi user ki h jo current ma login h
 
         if(apiUpdateDTO.getUrl()!=null)
@@ -362,6 +361,12 @@ public class MonitoringLogService {
         if(apiUpdateDTO.getMethod()!=null)
             api.setMethod(apiUpdateDTO.getMethod());
 
+        if (apiUpdateDTO.getExpectedStatusCode() != null) {
+            Integer expectedCode = (apiUpdateDTO.getExpectedStatusCode() > 0)
+                    ? apiUpdateDTO.getExpectedStatusCode()
+                    : null;
+            api.setExpectedStatusCode(expectedCode);
+        }
         return monitoringApiRepository.save(api);
     }
 
@@ -541,13 +546,13 @@ public class MonitoringLogService {
             result.setResponseBody(rawBody);
 
             // 4. Expected Status Code rule check karo (null hai toh 2xx ko UP maano)
-            boolean isUp = (expectedStatusCode != null)
-                    ? (statusCode == expectedStatusCode)
-                    : (statusCode >= 200 && statusCode < 300);
+
+            boolean hasExpectedCode=(expectedStatusCode!=null && expectedStatusCode>0);
+            boolean isUp = hasExpectedCode? (statusCode == expectedStatusCode) : (statusCode >= 200 && statusCode < 300);
 
             result.setStatus(isUp ? ApiStatus.UP : ApiStatus.DOWN);
 
-            if (!isUp && expectedStatusCode != null) {
+            if (!isUp && hasExpectedCode) {
                 result.setReason("Expected HTTP " + expectedStatusCode + " but received HTTP " + statusCode);
                 result.setSuggestion("Verify endpoint behavior or update the expected status code rule.");
             } else {
