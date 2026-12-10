@@ -15,7 +15,9 @@ import com.aman.devpulse.Repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -27,9 +29,13 @@ import org.springframework.web.reactive.function.client.WebClient;
 import com.aman.devpulse.CustomException.AccessDeniedException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 @Service
@@ -44,6 +50,10 @@ public class MonitoringLogService {
 
     @Autowired
     private MonitoringApiRepository monitoringApiRepository;
+
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Autowired
     private AlertRepository alertRepository;
@@ -64,8 +74,20 @@ public class MonitoringLogService {
                 .orElseThrow(() -> new ApiIdNotFoundException("This API Id Not Exist"));
 
 
+        //DB ka headerJson sting ko Map<String,string> me convert kiya h
+        Map<String, String> headersMap = null;
+        if (api.getHeaderJson() != null && !api.getHeaderJson().isBlank()) {
+            try {
+                headersMap = objectMapper.readValue(
+                        api.getHeaderJson(),
+                        new TypeReference<>(){});
+            } catch (Exception e) {
+                System.out.println("Invalid headers JSON for API ID " + api.getId() + ": " + e.getMessage());
+            }
+        }
+
         //call helper method for check apis
-        ApiCheckResult result=executeApiCheck(api.getUrl(),api.getMethod());
+        ApiCheckResult result = executeApiCheck(api.getUrl(), api.getMethod(), headersMap, api.getRequestBody(), api.getExpectedStatusCode());
 
         int statusCode= result.getStatusCode();
         Long responseTime= result.getResponseTime();
@@ -136,17 +158,26 @@ public class MonitoringLogService {
 
     public void monitorAllLogs() {
         List<MonitoringApi> apis = monitoringApiRepository.findByIsActiveTrue();
-        System.out.println(
-                "Total APIs = " +
-                        apis.size()
-        );
+
+        LocalDateTime now=LocalDateTime.now();
+
         for (MonitoringApi api : apis) {
 
             try {
-                System.out.println(
-                        "Running for API : "
-                                + api.getId()
-                );
+                int interval=(api.getMonitorInterval()!=null && api.getMonitorInterval()>0)
+                        ?api.getMonitorInterval():60;
+
+                LocalDateTime lastChecked=api.getCreatedAt();
+                boolean isDue=(lastChecked==null)|| Duration.between(lastChecked,now).getSeconds()>=interval;
+
+                if(!isDue)
+                {
+                    continue; //abhi is api ka time nhi hua ,skip kr
+                }
+
+                //phele lastcreatedat save kro taaki monitoringLog() fresh timestamp ka saath api fetch kre
+                api.setCreatedAt(now);
+                monitoringApiRepository.save(api);
                 monitoringLog(api.getId());
             }catch (Exception ex)
             {
@@ -433,72 +464,139 @@ public class MonitoringLogService {
         userRepository.save(user);
     }
 
-    //helper method for monitoring & trail check
-    public ApiCheckResult executeApiCheck(String url, HttpMethodType method)
-    {
+    //helper method for monitoring & trail
+    public ApiCheckResult executeApiCheck(String url, HttpMethodType method) {
+        return executeApiCheck(url, method, null, null, null);
+    }
 
-        ApiCheckResult result=new ApiCheckResult();
+    // Naya Production-Ready Black-Box Check Engine
+    public ApiCheckResult executeApiCheck(String url, HttpMethodType method, Map<String, String> headers, String requestBody, Integer expectedStatusCode) {
+        ApiCheckResult result = new ApiCheckResult();
+        long startTime = System.currentTimeMillis();
 
-        Long startTime=System.currentTimeMillis();
-        try
-        {
-            ResponseEntity<String> response=webClient
-                    .method(HttpMethod.valueOf(method.name()))
-                    .uri(url)
+        try {
+            HttpMethod httpMethod = HttpMethod.valueOf(method.name());
+
+            WebClient.RequestBodySpec requestSpec = webClient
+                    .method(httpMethod)
+                    .uri(url);
+
+            // 1. Custom Headers attach karo (Auth Token, API Key, etc.)
+            if (headers != null && !headers.isEmpty()) {
+                headers.forEach((key, value) -> {
+                    if (key != null && !key.isBlank() && value != null) {
+                        requestSpec.header(key, value);
+                    }
+                });
+            }
+
+            // 2. POST / PUT / PATCH ke liye Request Body attach karo
+            boolean supportsBody = method == HttpMethodType.POST
+                    || method == HttpMethodType.PUT
+                    || method == HttpMethodType.PATCH;
+
+            WebClient.RequestHeadersSpec<?> finalRequest;
+            if (supportsBody && requestBody != null && !requestBody.isBlank()) {
+                // Agar user ne Content-Type nahi diya toh default application/json set karo
+                boolean hasContentType = headers != null && headers.keySet().stream()
+                        .anyMatch(k -> k.equalsIgnoreCase(HttpHeaders.CONTENT_TYPE));
+                if (!hasContentType) {
+                    requestSpec.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+                }
+                finalRequest = requestSpec.bodyValue(requestBody);
+            } else {
+                finalRequest = requestSpec;
+            }
+
+            // 3. Request execute karo
+            ResponseEntity<String> response = finalRequest
                     .retrieve()
                     .toEntity(String.class)
                     .block();
 
-            int statusCode=(response!=null)? response.getStatusCode().value() :500;
-
-            Long responseTime=System.currentTimeMillis()-startTime;
+            int statusCode = (response != null) ? response.getStatusCode().value() : 500;
+            long responseTime = System.currentTimeMillis() - startTime;
 
             result.setStatusCode(statusCode);
             result.setResponseTime(responseTime);
 
-            result.setStatus((statusCode>=200 && statusCode<400)?ApiStatus.UP:ApiStatus.DOWN);
 
-            StatusSuggestionDTO dto=setSuggestion(statusCode);
+            //Response Body capture with 3000 char limit ---
+            String rawBody = (response != null) ? response.getBody() : null;
+            if (rawBody != null && rawBody.length() > 3000) {
+                rawBody = rawBody.substring(0, 3000) + "\n... [Response truncated]";
+            }
+            result.setResponseBody(rawBody);
+
+            // 4. Expected Status Code rule check karo (null hai toh 2xx ko UP maano)
+            boolean isUp = (expectedStatusCode != null)
+                    ? (statusCode == expectedStatusCode)
+                    : (statusCode >= 200 && statusCode < 300);
+
+            result.setStatus(isUp ? ApiStatus.UP : ApiStatus.DOWN);
+
+            if (!isUp && expectedStatusCode != null) {
+                result.setReason("Expected HTTP " + expectedStatusCode + " but received HTTP " + statusCode);
+                result.setSuggestion("Verify endpoint behavior or update the expected status code rule.");
+            } else {
+                StatusSuggestionDTO dto = setSuggestion(statusCode);
+                result.setReason(dto.getReason());
+                result.setSuggestion(dto.getSuggestion());
+            }
+
+        } catch (WebClientResponseException ex) {
+            // External API ne 4xx ya 5xx return kiya (401, 403, 404, 500, 502)
+            int statusCode = ex.getStatusCode().value();
+            long responseTime = System.currentTimeMillis() - startTime;
+
+            result.setStatusCode(statusCode);
+            result.setResponseTime(responseTime);
+
+            // --- NEW: Error Response Body capture with 3000 char limit ---
+            String errBody = ex.getResponseBodyAsString();
+            if (errBody != null && errBody.length() > 3000) {
+                errBody = errBody.substring(0, 3000) + "\n... [Response truncated]";
+            }
+
+            // Edge case: Agar user ne jaan-boojh kar expectedStatusCode = 404 ya 401 set kiya ho
+            boolean isUp = (expectedStatusCode != null && statusCode == expectedStatusCode);
+            result.setStatus(isUp ? ApiStatus.UP : ApiStatus.DOWN);
+
+            StatusSuggestionDTO dto = setSuggestion(statusCode);
             result.setReason(dto.getReason());
+            result.setResponseBody(errBody);
             result.setSuggestion(dto.getSuggestion());
-        }
-        catch (WebClientResponseException ex)
-        {
-            // Jab External API 4xx ya 5xx return kare (404, 401, 500, 502)
-            int statusCode1=ex.getStatusCode().value();
 
-            result.setStatusCode(statusCode1);
-            result.setResponseTime(System.currentTimeMillis()-startTime);
-            result.setStatus(ApiStatus.DOWN);
-
-            StatusSuggestionDTO dto1=setSuggestion(statusCode1);
-            result.setReason(dto1.getReason());
-            result.setSuggestion(dto1.getSuggestion());
-        }
-        catch (WebClientRequestException ex)
-        {
-            // External API hit hi nahi ho payi (Server Down, DNS Fail, Connection Refused)
-            result.setStatusCode(503);
+        } catch (WebClientRequestException ex) {
+            // Real Network / DNS / Timeout Failure (Koi HTTP status code nahi aaya)
+            result.setStatusCode(0);
             result.setResponseTime(System.currentTimeMillis() - startTime);
             result.setStatus(ApiStatus.DOWN);
 
-            StatusSuggestionDTO dto = setSuggestion(503);
-            result.setReason(dto.getReason());
-            result.setSuggestion(dto.getSuggestion());
-        }
-        catch (Exception ex)
-        {
-            //hmara khud ka spring boot code/EMAIL/DB ma koi error aye to ya
+            String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase() : "";
+            Throwable rootCause = ex.getMostSpecificCause();
+            String causeName = rootCause.getClass().getSimpleName().toLowerCase();
 
+            if (causeName.contains("unknownhost") || msg.contains("failed to resolve")) {
+                result.setReason("DNS Resolution Failed — Domain does not exist.");
+                result.setSuggestion("Check the URL spelling or verify that the domain DNS records are active.");
+            } else if (causeName.contains("timeout") || msg.contains("timed out")) {
+                result.setReason("Connection Timed Out — Server took too long to respond (>10s).");
+                result.setSuggestion("Check if the target server is overloaded, slow, or blocked by a firewall.");
+            } else {
+                result.setReason("Connection Refused — Unable to reach the target server.");
+                result.setSuggestion("Ensure the server is running and accessible over the public internet.");
+            }
+
+        } catch (Exception ex) {
+            // Internal unexpected error (Scheduler crash na ho isliye throw hata diya)
             result.setStatusCode(500);
-            result.setResponseTime(System.currentTimeMillis()-startTime);
+            result.setResponseTime(System.currentTimeMillis() - startTime);
             result.setStatus(ApiStatus.DOWN);
-
-            StatusSuggestionDTO dto2=setSuggestion(500);
-            result.setReason(dto2.getReason());
-            result.setSuggestion(dto2.getSuggestion());
-            throw new RuntimeException("Internal error while monitoring API:" + ex.getMessage());
+            result.setReason("Internal monitoring error: " + ex.getMessage());
+            result.setSuggestion("Check URL format, headers, or JSON request body syntax.");
         }
+
         return result;
     }
 

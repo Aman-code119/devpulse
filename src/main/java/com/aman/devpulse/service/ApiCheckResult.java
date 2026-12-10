@@ -21,4 +21,6 @@ public class ApiCheckResult {
     private Long responseTime;
     private String reason;
     private String suggestion;
+
+    private String responseBody;
 }

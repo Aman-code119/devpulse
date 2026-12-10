@@ -53,6 +53,7 @@ public class AuthenticationService {
         response.setEmail(userDetails.getUsername());
         response.setAccessToken(accessToken);
         response.setRefreshToken(refreshToken);
+        response.setMustChangePassword(Boolean.TRUE.equals(user.getMustChangePassword()));
         response.setRole(userDetails.getAuthorities().toString());
 
         return response;

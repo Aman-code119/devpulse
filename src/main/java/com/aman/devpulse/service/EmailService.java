@@ -21,8 +21,6 @@ public class EmailService {
 
     public void sendMail(MonitoringApi api,Integer statusCode) {
 
-        SimpleMailMessage message=new SimpleMailMessage();
-
         StatusSuggestionDTO suggestionDTO =
                 suggestionService.getInsight(statusCode);
 
@@ -47,8 +45,7 @@ public class EmailService {
             reason="Unknown error.";
             suggestion="Check Application logs.";
         }
-        message.setTo(email);
-        message.setSubject("🚨 DevPulse Alert - API Down");
+
         String body =
                 "Hello "
                         + api.getUser().getName()
@@ -86,16 +83,13 @@ public class EmailService {
                         + "Regards,\n"
                         + "DevPulse Monitoring System";
 
-        message.setText(body);
-        mailSender.send(message);
+        sendCoreEmail(email,"🚨 DevPulse Alert - API Down", body);
     }
 
     public void sendResolveMail(MonitoringApi api)
     {
         String email = api.getUser().getEmail();
-        SimpleMailMessage message=new SimpleMailMessage();
-        message.setTo(email);
-        message.setSubject("Good news!");
+
         String body =
                 "Hello "
                         + api.getUser().getName()
@@ -125,18 +119,24 @@ public class EmailService {
                         + "Regards,\n"
                         + "DevPulse Monitoring System";
 
-        message.setText(body);
-        mailSender.send(message);
+        sendCoreEmail(email, "✅ DevPulse Alert - API Recovered", body);
     }
 
     public void sendOTPMail(String email,String otp)
     {
-        SimpleMailMessage mail=new SimpleMailMessage();
+        sendCoreEmail(email, "DevPulse Password Reset OTP", "Your OTP is : " + otp);
+    }
 
-        mail.setTo(email);
-        mail.setSubject("Devpulse Password Reset OTP");
-        mail.setText("Your OTP is : " + otp +
-                "\nValid for 5 Minutes.");
+    public void sendSimpleMail(String email,String subject,String message)
+    {
+        sendCoreEmail(email, subject, message);
+    }
+
+    public void sendCoreEmail(String to, String subject, String body) {
+        SimpleMailMessage mail = new SimpleMailMessage();
+        mail.setTo(to);
+        mail.setSubject(subject);
+        mail.setText(body);
         mailSender.send(mail);
     }
 }

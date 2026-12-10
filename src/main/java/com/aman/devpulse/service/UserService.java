@@ -5,8 +5,9 @@ import com.aman.devpulse.DTO.*;
 import com.aman.devpulse.ENUM.Role;
 import com.aman.devpulse.ENUM.UserStatus;
 import com.aman.devpulse.Entity.MonitoringApi;
+import com.aman.devpulse.JWT.JwtService;
+import com.aman.devpulse.JWT.RefreshTokenService;
 import com.aman.devpulse.Repository.MonitoringApiRepository;
-import com.aman.devpulse.Repository.MonitoringLogRepository;
 import com.aman.devpulse.Repository.RefreshTokenRepository;
 import com.aman.devpulse.Repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,18 +21,24 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import com.aman.devpulse.Entity.User;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 @RequiredArgsConstructor
 @Service
 public class UserService {
 
 
+    private static final String REGISTER_OTP_PREFIX = "REGISTER_OTP :";
     @Autowired
     private ModelMapper modelMapper;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Autowired
     private MonitoringApiRepository monitoringApiRepository;
@@ -50,6 +57,12 @@ public class UserService {
 
     @Autowired
     private RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private RefreshTokenService refreshTokenService;
 
 
     public User createUser(createUserDTO createUserDTO) {
@@ -167,14 +180,92 @@ public class UserService {
     }
 
     public List<MonitoringApiResponseDTO> getUserApis(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new UserNotFoundException("User not Found"));
 
-        User user=userRepository.findByEmail(email)
-                .orElseThrow(()->new UserNotFoundException("User not Found"));
+        List<MonitoringApi> apis = monitoringApiRepository.findByUser(user);
 
-        List<MonitoringApi> apis=monitoringApiRepository.findByUser(user);
+        return apis.stream()
+                .map(api -> {
+                    MonitoringApiResponseDTO dto = modelMapper.map(api, MonitoringApiResponseDTO.class);
 
-                return apis.stream()
-                .map(api -> modelMapper.map(api, MonitoringApiResponseDTO.class))
+                    // headersJson (String) -> headers (Map<String, String>)
+                    if (api.getHeaderJson() != null && !api.getHeaderJson().isBlank()) {
+                        try {
+                            dto.setHeaders(objectMapper.readValue(
+                                    api.getHeaderJson(),
+                                    objectMapper.getTypeFactory().constructMapType(Map.class, String.class, String.class)
+                            ));
+                        } catch (Exception ignored) {}
+                    }
+                    return dto;
+                })
                 .toList();
+    }
+
+
+    //send register OTP
+    public String sendRegisterOtp(String email)
+    {
+
+        if(userRepository.findByEmail(email).isPresent())
+        {
+            throw new UserAlredyExistsException("Email is alredy registered.Please sign in.");
+        }
+
+        //6-digit random OTP generate kro
+        String otp = String.valueOf(100000 + new java.security.SecureRandom().nextInt(900000));
+
+        //redis ma 5 minutes ki TTL ka sath save kro
+
+        stringRedisTemplate.opsForValue().set(REGISTER_OTP_PREFIX + email, otp, 5, java.util.concurrent.TimeUnit.MINUTES);
+
+        // Email bhejo (apne EmailService ke method name ke hisaab se adjust kar lena)
+        emailService.sendOTPMail(
+                email,
+                "Your DevPulse registration OTP is: " + otp + "\n This OTP is valid for 5 minutes."
+        );
+
+        return "OTP sent successfully to " + email;
+    }
+
+    // 2. Verify OTP + Save User + Return Tokens (Instant Login)
+    public LoginResponseDTO registerUserWithOtp(createUserDTO request) {
+        if (userRepository.findByEmail(request.getEmail()).isPresent()) {
+            throw new UserAlredyExistsException("Email already exists.");
+        }
+
+        String redisKey = REGISTER_OTP_PREFIX + request.getEmail();
+        String savedOtp = stringRedisTemplate.opsForValue().get(redisKey);
+
+        if(savedOtp == null) {
+            throw new InvalidOTPException("OTP expired or not requested. Please request a new OTP.");
+        }
+        if (!savedOtp.equals(request.getOtp())) {
+            throw new InvalidOTPException("Invalid OTP. Please check your email and try again.");
+        }
+
+        // OTP valid hai -> Redis se delete kar do
+        stringRedisTemplate.delete(redisKey);
+
+        // User DB mein save karo
+        User user = new User();
+        user.setName(request.getName());
+        user.setEmail(request.getEmail());
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setAuthProvider("LOCAL");
+        user.setRole(Role.USER);
+        user.setUserStatus(UserStatus.ACTIVATE);
+        user.setMustChangePassword(false);
+        user.setCreatedAt(LocalDateTime.now());
+
+        User savedUser = userRepository.save(user);
+
+        // Instant JWT & Refresh Token generate karo taaki direct dashboard par ja sake
+        String accessToken = jwtService.generateAccessToken(savedUser.getEmail());
+        String refreshToken = jwtService.generateRefreshToken(savedUser.getEmail());
+        refreshTokenService.saveRefreshToken(savedUser, refreshToken);
+
+        return new LoginResponseDTO(accessToken, refreshToken, savedUser.getRole().name(),savedUser.getName(),false);
     }
 }

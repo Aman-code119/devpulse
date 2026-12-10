@@ -23,4 +23,7 @@ public class createUserDTO {
 
     @NotBlank(message = "Password is required")
     private String password;
+
+    @NotBlank(message = "OTP Required")
+    private String otp;
 }

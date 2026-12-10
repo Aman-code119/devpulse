@@ -1,6 +1,6 @@
 package com.aman.devpulse.Controller;
 
-import com.aman.devpulse.DTO.RequestMonitoringApiDTO;
+import com.aman.devpulse.DTO.MonitoringApiRequestDTO;
 import com.aman.devpulse.DTO.MonitoringApiResponseDTO;
 import com.aman.devpulse.Entity.MonitoringApi;
 import com.aman.devpulse.GoodJSONFormat.ApiResponse;
@@ -26,7 +26,7 @@ public class RequestMonitoringApiController {
 
 
     @PostMapping("/addApi")
-    public ResponseEntity addApi(@Valid @RequestBody RequestMonitoringApiDTO requestDTO)
+    public ResponseEntity addApi(@Valid @RequestBody MonitoringApiRequestDTO requestDTO)
     {
         MonitoringApi savedMonitor=monitoringApiService.addApi(requestDTO);
 

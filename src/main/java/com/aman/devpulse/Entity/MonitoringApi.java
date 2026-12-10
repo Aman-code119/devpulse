@@ -62,4 +62,13 @@ public class MonitoringApi {
             orphanRemoval = true
     )
     private List<MonitoringLog> log;
+
+    //BLACK-BOX Fields
+    @Column(columnDefinition = "TEXT")
+    private String headerJson;   //JSON string: {"Authorization":"Bearer ..."}
+
+    @Column(columnDefinition = "TEXT")
+    private String requestBody;   // Raw JSON payload for POST/PUT/PATCH
+
+    private Integer expectedStatusCode;  // Optional: e.g. 200, 201, 204 (null = any 2xx)
 }

@@ -43,5 +43,7 @@ public class User {
     private String profileUrl;
 
     private String authProvider;
+    private Boolean isVerified;
+    private Boolean mustChangePassword = false;
 }
 

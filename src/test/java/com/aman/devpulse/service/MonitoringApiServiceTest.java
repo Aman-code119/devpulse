@@ -2,7 +2,7 @@ package com.aman.devpulse.service;
 
 import com.aman.devpulse.CustomException.ApiIdNotFoundException;
 import com.aman.devpulse.CustomException.UserNotFoundException;
-import com.aman.devpulse.DTO.RequestMonitoringApiDTO;
+import com.aman.devpulse.DTO.MonitoringApiRequestDTO;
 import com.aman.devpulse.Entity.MonitoringApi;
 import com.aman.devpulse.Entity.User;
 import com.aman.devpulse.Repository.MonitoringApiRepository;
@@ -31,8 +31,8 @@ public class MonitoringApiServiceTest {
 
         User user = new User();
 
-        RequestMonitoringApiDTO dto =
-                new RequestMonitoringApiDTO();
+        MonitoringApiRequestDTO dto =
+                new MonitoringApiRequestDTO();
 
         dto.setApiName("Google");
 
@@ -67,8 +67,8 @@ public class MonitoringApiServiceTest {
     @Test
     void shouldThrowExceptionWhenUserNotFound() {
 
-        RequestMonitoringApiDTO dto =
-                new RequestMonitoringApiDTO();
+        MonitoringApiRequestDTO dto =
+                new MonitoringApiRequestDTO();
 
         MonitoringApiService spyService =
                 spy(monitoringApiService);

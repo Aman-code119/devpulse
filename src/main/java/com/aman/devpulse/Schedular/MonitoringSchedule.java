@@ -17,11 +17,10 @@ public class MonitoringSchedule {
     @Autowired
     private MonitoringLogRepository monitoringLogRepository;
 
-    @Scheduled(fixedRate = 60000)  // ya hr 60sec bad chalaga
+    @Scheduled(fixedDelay = 10000)  // ya hr 60sec bad chalaga
     public void runMonitor()
     {
         monitoringLogService.monitorAllLogs();
-        System.out.println("Monitoring Trigger: "+ LocalDateTime.now());
     }
 
     //har raat 2 baje 7 din se purane logs delete ho jayenge

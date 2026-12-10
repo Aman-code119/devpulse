@@ -19,7 +19,6 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
@@ -49,11 +48,6 @@ public class SecurityConfig {
     return  new BCryptPasswordEncoder();
 }
 
-     @Bean
-     public WebClient webClient()
-{
-    return WebClient.builder().build();
-}
 
       @Bean
       public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception
@@ -104,6 +98,7 @@ public class SecurityConfig {
                         .requestMatchers("/Create/verifyOTP").permitAll()
                         .requestMatchers("/api/trial/check").permitAll()
                         .requestMatchers("/auth/**", "/api/trial/**", "/oauth2/**", "/login/oauth2/**", "/swagger-ui/**", "/v3/api-docs/**", "/actuator/**").permitAll()
+                        .requestMatchers("/Create/send-register-otp").permitAll()
 
                         .requestMatchers("/RequestForApi/**").hasAnyAuthority("ROLE_ADMIN","ROLE_USER")
                         .requestMatchers("/Create/change-password").hasAnyAuthority("ROLE_USER","ROLE_ADMIN")

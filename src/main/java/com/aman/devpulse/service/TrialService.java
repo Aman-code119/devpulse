@@ -30,7 +30,7 @@ public class TrialService {
             throw  new TrialLimitExceededException("Free trial limit (5 checks) reached.Please sign in to continue.");
         }
 
-        ApiCheckResult result=monitoringLogService.executeApiCheck(request.getUrl(),request.getMethod());
+        ApiCheckResult result = monitoringLogService.executeApiCheck(request.getUrl(), request.getMethod(), request.getHeaders(), request.getRequestBody(), request.getExpectedStatusCode());
 
         TrialUsage trial=new TrialUsage();
 
@@ -55,6 +55,7 @@ public class TrialService {
         response.setSuggestion(result.getSuggestion());
         response.setChecksUsed(checksUsed);
         response.setChecksRemaining(5-checksUsed);
+        response.setResponseBody(result.getResponseBody());
 
         return response;
 

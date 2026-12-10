@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.Map;
+
 @Getter
 @Setter
 @AllArgsConstructor
@@ -18,4 +20,9 @@ public class TrialCheckRequestDTO {
 
     @Enumerated(EnumType.STRING)
     private HttpMethodType method;
+
+    //BLACK BOX
+    private Map<String, String> headers;
+    private String requestBody;
+    private Integer expectedStatusCode;
 }

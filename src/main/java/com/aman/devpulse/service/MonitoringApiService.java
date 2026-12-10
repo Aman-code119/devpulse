@@ -3,18 +3,16 @@ package com.aman.devpulse.service;
 import com.aman.devpulse.CustomException.AccessDeniedException;
 import com.aman.devpulse.CustomException.ApiIdNotFoundException;
 import com.aman.devpulse.CustomException.UserNotFoundException;
-import com.aman.devpulse.DTO.RequestMonitoringApiDTO;
+import com.aman.devpulse.DTO.MonitoringApiRequestDTO;
 import com.aman.devpulse.ENUM.ApiStatus;
-import com.aman.devpulse.ENUM.HttpMethodType;
 import com.aman.devpulse.Entity.MonitoringApi;
 import com.aman.devpulse.Entity.User;
 import com.aman.devpulse.Repository.MonitoringApiRepository;
 import com.aman.devpulse.Repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 
@@ -25,20 +23,38 @@ public class MonitoringApiService {
     private MonitoringApiRepository monitoringApiRepository;
 
     @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
     private UserRepository userRepository;
 
 
 //    @CacheEvict(value = {"userDashboard", "adminDashboard"}, allEntries = true)
-    public MonitoringApi addApi(RequestMonitoringApiDTO monitoringApiDTO) {
+    public MonitoringApi addApi(MonitoringApiRequestDTO monitoringApiDTO) {
         User user = getCurrentUser();
 
-        System.out.println("ADD API DB HIT");
         MonitoringApi api = new MonitoringApi();
 
         api.setApiName(monitoringApiDTO.getApiName());
         api.setUrl(monitoringApiDTO.getUrl());
         api.setMethod(monitoringApiDTO.getMethod());
         api.setMonitorInterval(monitoringApiDTO.getMonitoringInterval());
+
+        //BLACK-BOX ka liya new fields
+        if(monitoringApiDTO.getHeaders()!=null&&!monitoringApiDTO.getHeaders().isEmpty())
+        {
+            try
+            {
+                String headerJson=objectMapper.writeValueAsString(monitoringApiDTO.getHeaders());
+                api.setHeaderJson(headerJson);
+            }
+            catch (Exception ex)
+            {
+                throw new RuntimeException("Invalid header format :"+ex.getMessage());
+            }
+        }
+        api.setRequestBody(monitoringApiDTO.getRequestBody());
+        api.setExpectedStatusCode(monitoringApiDTO.getExpectedStatusCode());
         api.setIsActive(true);
         api.setCreatedAt(LocalDateTime.now());
         api.setCurrentStatus(ApiStatus.UNKNOWN);

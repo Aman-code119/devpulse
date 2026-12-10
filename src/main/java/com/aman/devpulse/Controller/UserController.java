@@ -1,8 +1,10 @@
 package com.aman.devpulse.Controller;
 
+import com.aman.devpulse.CustomException.UserNotFoundException;
 import com.aman.devpulse.DTO.*;
 import com.aman.devpulse.GoodJSONFormat.ApiResponse;
 import com.aman.devpulse.JWT.AuthenticationService;
+import com.aman.devpulse.Repository.UserRepository;
 import com.aman.devpulse.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -10,9 +12,11 @@ import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import com.aman.devpulse.Entity.User;
 
+import java.security.Principal;
 import java.time.LocalDateTime;
 
 @RestController
@@ -23,6 +27,12 @@ public class UserController {
     private UserService userService;
 
     @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
     private ModelMapper modelMapper;
 
     @Autowired
@@ -30,20 +40,18 @@ public class UserController {
 
     @Operation(description = "Create new User")
     @PostMapping("/newUser")
-    public ResponseEntity createUser(@Valid @RequestBody createUserDTO createuserDTO)
+    public ResponseEntity<ApiResponse<LoginResponseDTO>> createUser(@Valid @RequestBody createUserDTO createUserDTO)
     {
-        User savedUser=userService.createUser(createuserDTO);
-        ResponseUserDTO userResponsedto=modelMapper.map(savedUser, ResponseUserDTO.class);
+        LoginResponseDTO loginResponseDTO=userService.registerUserWithOtp(createUserDTO);
 
-
-        //ek acha JSON format ka liya
-        ApiResponse<ResponseUserDTO> response=new ApiResponse<>(
+        ApiResponse<LoginResponseDTO> response=new ApiResponse<>(
                 true,
                 "User Registered Successfully!",
-                userResponsedto,
+                loginResponseDTO,
                 LocalDateTime.now()
         );
-        return new ResponseEntity<>(response, HttpStatus.CREATED);
+
+        return new ResponseEntity<>(response,HttpStatus.CREATED);
     }
 
     @PostMapping("/login")
@@ -151,15 +159,39 @@ public class UserController {
 
 
     //ya jan work krafa jab user loggin h or password change ka liya bol raha h
-    @PatchMapping("/change-password")
-    public ResponseEntity changePassword(@RequestBody changePasswordRequestDTO request)
+    @PostMapping("/change-password")
+    public ResponseEntity<ApiResponse<String>> changePassword(
+            @RequestBody changePasswordRequestDTO request,
+            Principal principal) {
+        User user = userRepository.findByEmail(principal.getName())
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            throw new IllegalArgumentException("Current password is incorrect");
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.setMustChangePassword(false); // Ab permanent unlock ho gaya
+        userRepository.save(user);
+
+        return ResponseEntity.ok(new ApiResponse<>(
+                true,
+                "Password updated successfully",
+                null,
+                LocalDateTime.now()
+        ));
+    }
+
+    @PostMapping("/send-register-otp")
+    public ResponseEntity sendRegsiterOtp(@RequestBody SendRegisterOtpRequestDTO request)
     {
-        userService.changePassword(request);
+
+        String dto =userService.sendRegisterOtp(request.getEmail());
 
         ApiResponse<?> response=new ApiResponse<>(
                 true,
-                "Your password changes Successfully !",
-                null,
+                "Send Register OTP successfully!",
+                dto,
                 LocalDateTime.now()
         );
 
