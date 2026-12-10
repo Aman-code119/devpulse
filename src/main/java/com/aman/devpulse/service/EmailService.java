@@ -3,17 +3,27 @@ package com.aman.devpulse.service;
 import com.aman.devpulse.DTO.StatusSuggestionDTO;
 import com.aman.devpulse.Entity.MonitoringApi;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
-
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.web.reactive.function.client.WebClient;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.time.LocalDateTime;
 
 @Service
 public class EmailService {
 
-    @Autowired
-    private JavaMailSender mailSender;
+
+    @Value("${brevo.api.key}")
+    private String brevoApiKey;
+
+    @Value("${brevo.sender.email}")
+    private String senderEmail;
+
+    private final WebClient brevoClient = WebClient.create("https://api.brevo.com");
 
     @Autowired
     private StatusSuggestionService suggestionService;
@@ -133,10 +143,21 @@ public class EmailService {
     }
 
     public void sendCoreEmail(String to, String subject, String body) {
-        SimpleMailMessage mail = new SimpleMailMessage();
-        mail.setTo(to);
-        mail.setSubject(subject);
-        mail.setText(body);
-        mailSender.send(mail);
+        Map<String, Object> payload = Map.of(
+                "sender", Map.of("name", "DevPulse Monitoring", "email", senderEmail),
+                "to", List.of(Map.of("email", to)),
+                "subject", subject,
+                "textContent", body
+        );
+
+        brevoClient.post()
+                .uri("/v3/smtp/email")
+                .header("api-key", brevoApiKey)
+                .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .bodyValue(payload)
+                .retrieve()
+                .bodyToMono(String.class)
+                .block(Duration.ofSeconds(15));
     }
 }

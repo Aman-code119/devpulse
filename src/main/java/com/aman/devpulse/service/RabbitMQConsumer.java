@@ -40,12 +40,20 @@ public class RabbitMQConsumer {
             MonitoringApi api = apiOptional.get();
 
             if (dto.getType().equals("DOWN")) {
-                System.out.println("DOWN MESSAGE");
-                emailService.sendMail(api, dto.getStatusCode());
+                try {
+                    emailService.sendMail(api, dto.getStatusCode());
+                }catch (Exception ex)
+                {
+                    System.err.println("Failed to process alert Email :"+ex.getMessage());
+                }
                 metricService.incrementDownEmailCount();
             } else {
-                System.out.println("UP MESSAGE");
-                emailService.sendResolveMail(api);
+                try {
+                    emailService.sendResolveMail(api);
+                }catch (Exception ex)
+                {
+                    System.err.println("Failed to process alert Email :"+ex.getMessage());
+                }
                 metricService.incrementRecoveryEmailCount();
             }
         }catch(Exception ex)

@@ -92,7 +92,10 @@ public class MonitoringLogService {
         int statusCode= result.getStatusCode();
         Long responseTime= result.getResponseTime();
 
-        // for UP Case
+        // 1. Pehle MonitoringLog save karo taaki status aur logs kabhi out-of-sync na hon
+        MonitoringLog savedLog=saveLog(api,statusCode,responseTime,result.getStatus());
+
+        // 2.for UP Case
         if(result.getStatus()==ApiStatus.UP)
         {
             api.setCurrentStatus(ApiStatus.UP);
@@ -104,15 +107,21 @@ public class MonitoringLogService {
                 exist.setStatus(AlertStatus.RESOLVED);
                 alertRepository.save(exist);
 
-                //yaha par rabbitmq resolve mail bhej raha ha queue ma
-                rabbitMQProducerService.sendMessage(new EmailMessageDTO(api.getId(),statusCode,"UP"));
+                try {
+
+                    //yaha par rabbitmq resolve mail bhej raha ha queue ma
+                    rabbitMQProducerService.sendMessage(new EmailMessageDTO(api.getId(), statusCode, "UP"));
+                }catch (Exception ex)
+                {
+                    System.err.println("RabbitMQ resolve alert failed for API : "+api.getApiName() + " : "+ex.getMessage());
+                }
             }
-            return saveLog(api,statusCode,responseTime,ApiStatus.UP);
+            return savedLog;
         }
 
         // for DOWN Case
         handleDownAlert(api,statusCode);
-        return saveLog(api,statusCode,responseTime,ApiStatus.DOWN);
+        return savedLog;
     }
 
     // helper method Alerts
@@ -129,17 +138,22 @@ public class MonitoringLogService {
             alert.setStatus(AlertStatus.OPEN);
             alert.setApi(api);
             alert.setCreatedAt(LocalDateTime.now());
-            alert.setMessage(api.getApiName()+" API is DOWN with statusCode :"+statusCode);
+            alert.setMessage(api.getApiName()+"  API is DOWN with statusCode :" +statusCode);
             alertRepository.save(alert);
 
-            //yaha par rabbitmq email bhej raha h queue ma
-            rabbitMQProducerService.sendMessage(
-                    new EmailMessageDTO(
-                            api.getId(),
-                            statusCode,
-                            "DOWN"
-                    )
-            );
+            try {
+                //yaha par rabbitmq email bhej raha h queue ma
+                rabbitMQProducerService.sendMessage(
+                        new EmailMessageDTO(
+                                api.getId(),
+                                statusCode,
+                                "DOWN"
+                        )
+                );
+            }catch (Exception ex)
+            {
+                System.err.println("RabbitMQ down alert failed for API : "+api.getApiName()+" :"+exist.getMessage());
+            }
         }
     }
 
@@ -234,8 +248,6 @@ public class MonitoringLogService {
 
 //    @Cacheable("userDashboard")
     public UserDashboardDTO userDashboard() {
-
-        System.out.println("USER DASHBOARD DB HIT");
         User currentUser=getCurrentUser();
 
         // ab current user sa UserId nikli
